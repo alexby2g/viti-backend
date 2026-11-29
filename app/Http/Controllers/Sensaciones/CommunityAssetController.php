@@ -57,10 +57,13 @@ class CommunityAssetController extends Controller
         $data=$request->validate(['visible'=>'required|boolean']);
         $asset=DB::table('nexora_community_assets')->find($id);
         abort_unless($asset,404);
-        $proposal=DB::table('nexora_community_proposals')->find($asset->proposal_id);
-        abort_if($data['visible']&&(!$proposal||$proposal->status!=='approved'),409,'Aprueba primero la ficha de la propuesta.');
-        DB::table('nexora_community_assets')->where('id',$id)->update(['visible'=>$data['visible'],'updated_at'=>now()]);
-        return response()->json(self::present(DB::table('nexora_community_assets')->find($id)));
+        $result=DB::transaction(function()use($asset,$id,$data){
+            $proposal=DB::table('nexora_community_proposals')->where('id',$asset->proposal_id)->lockForUpdate()->first();
+            abort_if($data['visible']&&(!$proposal||$proposal->status!=='approved'),409,'Aprueba primero la ficha de la propuesta.');
+            DB::table('nexora_community_assets')->where('id',$id)->update(['visible'=>$data['visible'],'updated_at'=>now()]);
+            return self::present(DB::table('nexora_community_assets')->find($id));
+        });
+        return response()->json($result);
     }
 
     public function file(Request $request,int $id) {
