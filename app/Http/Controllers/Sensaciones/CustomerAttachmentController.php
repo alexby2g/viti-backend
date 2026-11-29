@@ -11,6 +11,9 @@ use Illuminate\Support\Str;
 class CustomerAttachmentController extends Controller
 {
     private const TABLE='nexora_customer_attachments';
+    public const MAX_BYTES=104857600;
+    public const PENDING_QUOTA=209715200;
+    public const APPROVED_QUOTA=524288000;
     private const TYPES=[
         'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp',
         'video/mp4'=>'mp4','video/webm'=>'webm','video/quicktime'=>'mov',
@@ -35,7 +38,7 @@ class CustomerAttachmentController extends Controller
         $auth=app(CustomerInboxController::class);
         $owner=$auth->customer($request);
         abort_unless(DB::table('nexora_customer_threads')->where('customer_id',$owner->id)->where('id',$id)->exists(),404);
-        $data=$request->validate(['file'=>'required|file|max:3072','request_id'=>'required|uuid','rights'=>'accepted']);
+        $data=$request->validate(['file'=>'required|file|max:'.(self::MAX_BYTES/1024),'request_id'=>'required|uuid','rights'=>'accepted']);
         $file=$request->file('file');$mime=$file->getMimeType();$bytes=$file->getSize();
         abort_unless(isset(self::TYPES[$mime])&&$bytes>0,422,'Formato de archivo no admitido.');
         $name=mb_substr(preg_replace('/[\x00-\x1f\x7f\/\\\\]+/u','_', $file->getClientOriginalName())?:'archivo',0,180);
@@ -54,7 +57,7 @@ class CustomerAttachmentController extends Controller
                 }
                 abort_unless($thread->status==='open',409,'La solicitud está cerrada.');
                 $quota=DB::table(self::TABLE)->where('customer_id',$owner->id);
-                abort_if($quota->count()>=($owner->status==='pending'?5:20)||(int)$quota->sum('bytes')+$bytes>62914560,409,'Cuota inicial alcanzada. Contacta al estudio.');
+                abort_if($quota->count()>=($owner->status==='pending'?5:20)||(int)$quota->sum('bytes')+$bytes>($owner->status==='pending'?self::PENDING_QUOTA:self::APPROVED_QUOTA),409,'Cuota de archivos alcanzada. Contacta al estudio.');
                 $path=$disk->putFileAs('nexora/customer-private',$file,Str::uuid().'.'.self::TYPES[$mime]);
                 abort_unless($path,503,'No se pudo guardar el archivo.');
                 $now=now();$fileId=DB::table(self::TABLE)->insertGetId([

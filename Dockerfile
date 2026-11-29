@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /var/www/html
 COPY --from=vendor /app /var/www/html
 COPY docker/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
+COPY docker/nexora-uploads.ini /usr/local/etc/php/conf.d/zz-nexora-uploads.ini
 COPY docker/entrypoint.sh /usr/local/bin/viti-entrypoint
 
 RUN chmod +x /usr/local/bin/viti-entrypoint \

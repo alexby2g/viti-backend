@@ -86,6 +86,27 @@ class NexoraCustomerInboxTest extends TestCase {
         $this->get('/api/v1/sensaciones/studio/customer-attachments/'.$file.'/file')->assertOk();
     }
 
+    public function test_customer_attachment_above_previous_limit_and_new_cap(): void {
+        (require database_path('migrations/2026_11_29_060000_create_nexora_customer_attachments.php'))->up();
+        config(['sensaciones.customer_attachments_enabled'=>true]);
+        \Illuminate\Support\Facades\Storage::fake('private_uploads');
+        $root='/api/v1/sensaciones/customers';
+        $a=$this->register('70000013');
+        $id=$this->postJson($root.'/threads',['kind'=>'video','subject'=>'Material','body'=>'Archivo de prueba'],$a)->assertCreated()->json('id');
+        $this->getJson($root.'/availability')->assertOk()->assertJsonPath('attachment_max_bytes',104857600);
+        $this->getJson($root.'/threads/'.$id,$a)->assertOk()->assertJsonPath('attachment_max_bytes',104857600);
+        $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=');
+        $path=$root.'/threads/'.$id.'/attachments';
+        $file=\Illuminate\Http\UploadedFile::fake()->createWithContent('foto.png',$png.str_repeat("\0",4*1024*1024));
+        $this->post($path,['file'=>$file,'request_id'=>'12345678-1234-4234-8234-123456789abc','rights'=>'1'],$a+['Accept'=>'application/json'])->assertCreated();
+        $stored=DB::table('nexora_customer_attachments')->first();
+        $this->assertGreaterThan(3145728,(int)$stored->bytes);
+        \Illuminate\Support\Facades\Storage::disk('private_uploads')->assertExists($stored->path);
+        $oversize=\Illuminate\Http\UploadedFile::fake()->create('large.mp4',102401,'video/mp4');
+        $this->post($path,['file'=>$oversize,'request_id'=>'12345678-1234-4234-8234-123456789abd','rights'=>'1'],$a+['Accept'=>'application/json'])->assertUnprocessable();
+        $this->assertDatabaseCount('nexora_customer_attachments',1);
+    }
+
     public function test_flag_and_invalid_login(): void {
         $root='/api/v1/sensaciones/customers';
         $this->postJson($root.'/login',['phone'=>'70000003','password'=>'incorrecta'])->assertUnauthorized();
