@@ -12,26 +12,26 @@ use App\Http\Controllers\Sensaciones\CreatorUploadController;
 use App\Http\Controllers\Sensaciones\CreatorCloudController;
 
 Route::prefix('sensaciones')->group(function () {
-    Route::get('sitemap.xml',[\App\Http\Controllers\Sensaciones\SitemapController::class,'index'])->middleware('throttle:60,1');
-    Route::get('community/assets/{id}/file',[CommunityAssetController::class,'file'])->whereNumber('id')->middleware('throttle:120,1');
-    Route::get('creator-access/availability',[CreatorAccessController::class,'availability'])->middleware('throttle:30,1');
-    Route::post('creator-access/exchange',[CreatorAccessController::class,'exchange'])->middleware('throttle:5,1');
-    Route::get('creator-access/dashboard',[CreatorAccessController::class,'dashboard'])->middleware('throttle:30,1');
-    Route::post('creator-access/proposals',[CreatorAccessController::class,'submit'])->middleware('throttle:3,10');
-    Route::post('creator-access/proposals/{id}/upload',[CreatorUploadController::class,'store'])->whereNumber('id')->middleware('throttle:3,10');
-    Route::post('creator-access/proposals/{id}/cloud',[CreatorCloudController::class,'begin'])->whereNumber('id')->middleware('throttle:6,1');
-    Route::post('creator-access/cloud/{id}/finish',[CreatorCloudController::class,'finish'])->whereUuid('id')->middleware('throttle:10,1');
-    Route::post('creator-access/logout',[CreatorAccessController::class,'logout'])->middleware('throttle:10,1');
-    Route::get('community/creators',[CreatorProfileController::class,'index'])->middleware('throttle:60,1');
-    Route::get('community/creators/{id}',[CreatorProfileController::class,'show'])->whereNumber('id')->middleware('throttle:60,1');
-    Route::get('community',[CommunityController::class,'index'])->middleware('throttle:60,1');
-    Route::post('community/proposals',[CommunityController::class,'submit'])->middleware('throttle:3,10');
-    Route::get('settings',[SettingsController::class,'show'])->middleware('throttle:60,1');
-    Route::get('collections',[CollectionController::class,'index'])->middleware('throttle:60,1');
-    Route::get('media', [MediaController::class,'index'])->middleware('throttle:60,1');
-    Route::get('media/{id}/poster',[MediaController::class,'poster'])->whereNumber('id')->middleware('throttle:120,1');
-    Route::get('media/{id}/file', [MediaController::class,'file'])->whereNumber('id')->middleware('throttle:120,1');
-    Route::middleware(['auth:sanctum','superadmin','throttle:30,1'])->group(function () {
+    Route::get('sitemap.xml',[\App\Http\Controllers\Sensaciones\SitemapController::class,'index'])->middleware('throttle:60,1,nexora-sitemap');
+    Route::get('community/assets/{id}/file',[CommunityAssetController::class,'file'])->whereNumber('id')->middleware('throttle:120,1,nexora-asset-file');
+    Route::get('creator-access/availability',[CreatorAccessController::class,'availability'])->middleware('throttle:30,1,nexora-availability');
+    Route::post('creator-access/exchange',[CreatorAccessController::class,'exchange'])->middleware('throttle:5,1,nexora-exchange');
+    Route::get('creator-access/dashboard',[CreatorAccessController::class,'dashboard'])->middleware('throttle:30,1,nexora-dashboard');
+    Route::post('creator-access/proposals',[CreatorAccessController::class,'submit'])->middleware('throttle:3,10,nexora-submit');
+    Route::post('creator-access/proposals/{id}/upload',[CreatorUploadController::class,'store'])->whereNumber('id')->middleware('throttle:3,10,nexora-upload');
+    Route::post('creator-access/proposals/{id}/cloud',[CreatorCloudController::class,'begin'])->whereNumber('id')->middleware('throttle:6,1,nexora-cloud-begin');
+    Route::post('creator-access/cloud/{id}/finish',[CreatorCloudController::class,'finish'])->whereUuid('id')->middleware('throttle:10,1,nexora-cloud-finish');
+    Route::post('creator-access/logout',[CreatorAccessController::class,'logout'])->middleware('throttle:10,1,nexora-logout');
+    Route::get('community/creators',[CreatorProfileController::class,'index'])->middleware('throttle:60,1,nexora-creators');
+    Route::get('community/creators/{id}',[CreatorProfileController::class,'show'])->whereNumber('id')->middleware('throttle:60,1,nexora-creator-detail');
+    Route::get('community',[CommunityController::class,'index'])->middleware('throttle:60,1,nexora-community');
+    Route::post('community/proposals',[CommunityController::class,'submit'])->middleware('throttle:3,10,nexora-public-proposal');
+    Route::get('settings',[SettingsController::class,'show'])->middleware('throttle:60,1,nexora-settings');
+    Route::get('collections',[CollectionController::class,'index'])->middleware('throttle:60,1,nexora-collections');
+    Route::get('media', [MediaController::class,'index'])->middleware('throttle:60,1,nexora-media');
+    Route::get('media/{id}/poster',[MediaController::class,'poster'])->whereNumber('id')->middleware('throttle:120,1,nexora-poster');
+    Route::get('media/{id}/file', [MediaController::class,'file'])->whereNumber('id')->middleware('throttle:120,1,nexora-media-file');
+    Route::middleware(['auth:sanctum','superadmin','throttle:30,1,nexora-studio'])->group(function () {
         Route::get('studio/community/creator-uploads/{id}/file',[CreatorUploadController::class,'preview'])->whereNumber('id');
         Route::patch('studio/community/creator-uploads/{id}',[CreatorUploadController::class,'review'])->whereNumber('id');
         Route::post('studio/community/{id}/asset',[CommunityAssetController::class,'store'])->whereNumber('id');
@@ -54,7 +54,7 @@ Route::prefix('sensaciones')->group(function () {
         Route::get('studio/collections',[CollectionController::class,'studio']);
         Route::post('studio/collections',[CollectionController::class,'save']);
         Route::put('studio/collections/{id}',[CollectionController::class,'save'])->whereNumber('id');
-        Route::post('studio/uploads',[DirectUploadController::class,'begin'])->middleware('throttle:6,1');
+        Route::post('studio/uploads',[DirectUploadController::class,'begin'])->middleware('throttle:6,1,nexora-studio-upload');
         Route::post('studio/uploads/{id}/finish',[DirectUploadController::class,'finish'])->whereUuid('id');
         Route::post('studio/media/{id}/poster',[MediaController::class,'savePoster'])->whereNumber('id');
         Route::get('studio/media', [MediaController::class,'studio']);

@@ -94,6 +94,9 @@ class CreatorProfileController extends Controller
         $id=DB::transaction(function()use($data,$values){
             $proposal=DB::table(self::PROPOSALS)->where('id',$data['proposal_id'])->lockForUpdate()->first();
             abort_unless($proposal&&$proposal->status==='approved',422,'La propuesta inicial debe estar aprobada.');
+            if(Schema::hasTable('nexora_creator_submissions')){
+                abort_if(DB::table('nexora_creator_submissions')->where('proposal_id',$proposal->id)->exists(),409,'El trabajo ya pertenece a un creador registrado. Vincúlalo a su perfil.');
+            }
             abort_if(DB::table(self::WORKS)->where('proposal_id',$proposal->id)->exists(),409,'Esta propuesta ya pertenece a un perfil.');
             $id=DB::table(self::PROFILES)->insertGetId($values+['anchor_proposal_id'=>$proposal->id,'published'=>false,'created_at'=>now()]);
             DB::table(self::WORKS)->insert(['proposal_id'=>$proposal->id,'profile_id'=>$id,'created_at'=>now(),'updated_at'=>now()]);
@@ -130,6 +133,10 @@ class CreatorProfileController extends Controller
             $anchor=DB::table(self::PROPOSALS)->find($profile->anchor_proposal_id);
             abort_unless($proposal&&$anchor&&$proposal->status==='approved',422,'Selecciona una propuesta aprobada.');
             abort_unless(mb_strtolower(trim($proposal->contact_email))===mb_strtolower(trim($anchor->contact_email)),422,'El contacto no coincide con el del perfil.');
+            if(Schema::hasTable('nexora_creator_submissions')){
+                $owner=DB::table('nexora_creator_submissions')->where('proposal_id',$proposal->id)->value('profile_id');
+                abort_if($owner!==null&&(int)$owner!==$id,409,'El trabajo fue enviado desde otro perfil.');
+            }
             $existing=DB::table(self::WORKS)->where('proposal_id',$proposal->id)->first();
             abort_if($existing&&(int)$existing->profile_id!==$id,409,'La propuesta pertenece a otro perfil.');
             if(!$existing)DB::table(self::WORKS)->insert(['proposal_id'=>$proposal->id,'profile_id'=>$id,'created_at'=>now(),'updated_at'=>now()]);

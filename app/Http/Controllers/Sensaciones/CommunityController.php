@@ -72,7 +72,7 @@ class CommunityController extends Controller
         $data=$request->validate(['status'=>'nullable|in:pending,approved,rejected']);
         $query=DB::table(self::TABLE);
         if(!empty($data['status']))$query->where('status',$data['status']);
-        return response()->json($this->withAssets($query->orderByDesc('id')->paginate(20),true));
+        return response()->json($this->withAssets($query->orderByDesc('id')->paginate(20),true))->header('Cache-Control','private, no-store');
     }
 
     public function review(Request $request, int $id) {

@@ -1,0 +1,3 @@
+# Nexora 9.2 release candidate hardening
+Distinct route throttle prefixes separate public reads, invite exchange, submissions, small uploads, cloud reservation/confirmation and administrative requests. They preserve per-operation limits rather than consuming the same IP bucket. Creator-origin submissions cannot seed a duplicate profile or be linked to a different profile even when the email matches. Moderation list responses are marked private/no-store.
+Run the configured development CI and the creator ownership regression before release. R2 size enforcement, CORS, end-to-end browser login, PostgreSQL compatibility, malware screening and retention remain release gates. No production merge or deployment.

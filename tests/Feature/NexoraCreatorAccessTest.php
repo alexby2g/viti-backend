@@ -42,6 +42,24 @@ class NexoraCreatorAccessTest extends TestCase
         $this->getJson('/api/v1/sensaciones/creator-access/dashboard',$headers)->assertUnauthorized();
     }
 
+    public function test_creator_submission_cannot_be_linked_to_another_profile(): void {
+        $a=$this->profile('AutorD');$b=$this->profile('AutorE');
+        $anchor=DB::table('nexora_creator_profiles')->where('id',$b)->value('anchor_proposal_id');
+        DB::table('nexora_community_proposals')->where('id',$anchor)->update(['contact_email'=>'autord@example.com']);
+        $now=now();
+        $id=DB::table('nexora_community_proposals')->insertGetId(['author'=>'AutorD','title'=>'Propia','kind'=>'photo',
+            'description'=>'Autorizada','contact_email'=>'autord@example.com','status'=>'approved',
+            'consented_at'=>$now,'created_at'=>$now,'updated_at'=>$now]);
+        DB::table('nexora_creator_submissions')->insert(['proposal_id'=>$id,'profile_id'=>$a,'created_at'=>$now,'updated_at'=>$now]);
+        $admin=new \App\Models\Usuario(['rol'=>'superadmin']);$admin->id=1;
+        \Laravel\Sanctum\Sanctum::actingAs($admin);
+        $root='/api/v1/sensaciones/studio/community/creators';
+        $this->postJson($root.'/'.$b.'/works',['proposal_id'=>$id,'authorization'=>true])->assertStatus(409);
+        $this->postJson($root,['proposal_id'=>$id,'name'=>'Duplicado','specialty'=>'photo','authorization'=>true])->assertStatus(409);
+        $this->postJson($root.'/'.$a.'/works',['proposal_id'=>$id,'authorization'=>true])->assertOk();
+        $this->assertDatabaseHas('nexora_creator_works',['proposal_id'=>$id,'profile_id'=>$a]);
+    }
+
     public function test_expired_access_and_admin_routes_are_protected(): void {
         $id=$this->profile('AutorC');$token=str_repeat('b',64);
         DB::table('nexora_creator_access')->insert(['profile_id'=>$id,'session_hash'=>hash('sha256',$token),
