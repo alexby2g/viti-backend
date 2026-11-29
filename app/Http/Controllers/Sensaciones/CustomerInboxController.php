@@ -62,8 +62,9 @@ class CustomerInboxController extends Controller
         abort_if(strlen($d['password'])>72,401,'Credenciales inválidas.');
         $phone=$this->phone($d['phone']);
         $row=DB::table(self::C)->where('phone',$phone)->first();
-        // Use a valid dummy bcrypt hash for absent accounts.
-        $valid=Hash::check($d['password'],$row?->password_hash??'$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi');
+        // The configured Laravel driver is Argon2id. Use a valid dummy hash
+        // for absent accounts so invalid credentials never cause an algorithm exception.
+        $valid=Hash::check($d['password'],$row?->password_hash??'$argon2id$v=19$m=65536,t=4,p=1$On5fsYp5r8wSSmPZZrvZQg$yOc8EYYd3bwH9f5DegTJMDn1f0Ej5IHDEcl7WKWeeLg');
         abort_unless($row&&$valid&&in_array($row->status,['pending','approved'],true),401,'Credenciales inválidas o acceso no disponible.');
         $token=bin2hex(random_bytes(32));
         $changed=DB::table(self::C)->where('id',$row->id)->whereIn('status',['pending','approved'])->update([

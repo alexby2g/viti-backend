@@ -46,6 +46,23 @@ class NexoraCustomerInboxTest extends TestCase {
         $this->patchJson($admin.'/customers/'.$row->id,['status'=>'suspended','expected_status'=>'approved'])->assertOk();
         $this->getJson($root.'/dashboard',$a)->assertUnauthorized();
     }
+    public function test_normalized_phone_unique_and_session_replaced(): void {
+        $root='/api/v1/sensaciones/customers';
+        $a=$this->register('70000009');
+        $p=['full_name'=>'Otra persona','phone'=>'+591 70000009','password'=>'PruebaNexora123'];
+        $this->postJson($root.'/register',$p)->assertStatus(409);
+        $this->assertDatabaseCount('nexora_customers',1);
+        $this->postJson($root.'/login',['phone'=>'70000009','password'=>'incorrecta'])->assertUnauthorized();
+        $next=$this->postJson($root.'/login',$p)->assertOk()->json('token');
+        $this->getJson($root.'/dashboard',$a)->assertUnauthorized();
+        $headers=['X-Nexora-Customer-Token'=>$next];
+        $this->getJson($root.'/dashboard',$headers)->assertOk();
+        $this->postJson($root.'/logout',[],$headers)->assertOk();
+        $this->getJson($root.'/dashboard',$headers)->assertUnauthorized();
+        $user=new Usuario(['rol'=>'administrador']);$user->id=2;Sanctum::actingAs($user);
+        $this->getJson('/api/v1/sensaciones/studio/customers')->assertForbidden();
+    }
+
     public function test_flag_and_invalid_login(): void {
         $root='/api/v1/sensaciones/customers';
         $this->postJson($root.'/login',['phone'=>'70000003','password'=>'incorrecta'])->assertUnauthorized();

@@ -41,6 +41,7 @@ jobs:
       NEXORA_CREATOR_ACCESS_ENABLED: 'false'
       NEXORA_CREATOR_UPLOADS_ENABLED: 'false'
       NEXORA_CREATOR_CLOUD_ENABLED: 'false'
+      NEXORA_CUSTOMER_INBOX_ENABLED: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -55,7 +56,7 @@ jobs:
           find database/migrations -name '*nexora*' -print0 | xargs -0 -n1 php -l
           php -l routes/sensaciones.php
       - name: Isolated Nexora feature tests
-        run: vendor/bin/phpunit --filter Nexora tests/Feature
+        run: vendor/bin/phpunit --filter 'Nexora|SensacionesPremiumTest' tests/Feature
       - name: Cloud header unit tests
         run: vendor/bin/phpunit tests/Unit/NexoraCloudHeaderTest.php
 

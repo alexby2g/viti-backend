@@ -95,7 +95,9 @@ class SensacionesPremiumTest extends TestCase
 
     public function test_default_brand_and_services_have_no_private_media(): void {
         $data=app(SettingsController::class)->show()->getData(true);
-        $this->assertSame('Sensaciones Audiovisuales Digital',$data['brand']);
+        $this->assertSame('Nexora Studio',$data['brand']);
+        $this->assertSame('Nexora Studio',$data['headline']);
+        $this->assertSame('Nexora Studio',$data['seo_title']);
         $this->assertNull($data['logo_url']);
         $this->assertNull($data['intro_url']);
         $this->assertArrayNotHasKey('logo_id',$data);
