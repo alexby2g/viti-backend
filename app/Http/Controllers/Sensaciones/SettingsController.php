@@ -11,12 +11,12 @@ class SettingsController extends Controller {
     private function enabled(): void { abort_unless(config('sensaciones.enabled'),404); }
     private function defaults(): array {
         return [
-            'brand'=>'Sensaciones Audiovisuales Digital',
-            'headline'=>'Historias que merecen ser vistas.',
+            'brand'=>'Nexora Studio',
+            'headline'=>'Nexora Studio',
             'tagline'=>'Fotografía, video y creatividad con una mirada propia.',
             'primary'=>'#FF681E','secondary'=>'#980B20','background'=>'#101014',
             'logo_id'=>null,'intro_id'=>null,'whatsapp'=>null,'watermark'=>false,
-            'seo_title'=>'Sensaciones Audiovisuales Digital',
+            'seo_title'=>'Nexora Studio',
             'seo_description'=>'Producción audiovisual, fotografía y arte digital.',
             'services'=>[
                 ['title'=>'Producción audiovisual','description'=>'Videos, eventos y producciones creativas.'],
