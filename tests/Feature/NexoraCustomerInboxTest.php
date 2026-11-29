@@ -24,6 +24,23 @@ class NexoraCustomerInboxTest extends TestCase {
         $token=$this->postJson($root.'/login',$p)->assertOk()->json('token');
         return ['X-Nexora-Customer-Token'=>$token];
     }
+    public function test_notification_summaries_scope_latest_sender_and_permissions(): void {
+        $root='/api/v1/sensaciones/customers';$admin='/api/v1/sensaciones/studio';
+        $a=$this->register('70000031');$b=$this->register('70000032');
+        $id=$this->postJson($root.'/threads',['kind'=>'video','subject'=>'Solicitud A','body'=>'Inicio'],$a)->assertCreated()->json('id');
+        $other=$this->postJson($root.'/threads',['kind'=>'photo','subject'=>'Solicitud B','body'=>'Inicio'],$b)->assertCreated()->json('id');
+        $this->getJson($root.'/notifications')->assertUnauthorized();
+        $this->getJson($admin.'/customer-notifications')->assertUnauthorized();
+        $this->getJson($root.'/notifications',$a)->assertOk()->assertJsonPath('groups.studio_replies.total',0)->assertJsonPath('groups.reviews_due',null);
+        $user=new Usuario(['rol'=>'superadmin']);$user->id=1;Sanctum::actingAs($user);
+        $this->getJson($admin.'/customer-notifications')->assertOk()->assertJsonPath('groups.pending_accounts.total',2)->assertJsonPath('groups.awaiting_reply.total',2);
+        $this->postJson($admin.'/customer-inbox/'.$id.'/messages',['body'=>'Respuesta'],$a)->assertCreated();
+        $this->getJson($admin.'/customer-notifications')->assertOk()->assertJsonPath('groups.awaiting_reply.total',1)->assertJsonPath('groups.awaiting_reply.items.0.thread_id',$other);
+        $this->getJson($root.'/notifications',$a)->assertOk()->assertJsonPath('groups.studio_replies.total',1)->assertJsonPath('groups.studio_replies.items.0.thread_id',$id)->assertJsonMissingPath('groups.studio_replies.items.0.body');
+        $this->getJson($root.'/notifications',$b)->assertOk()->assertJsonPath('groups.studio_replies.total',0);
+        $this->patchJson($admin.'/customer-inbox/'.$id,['status'=>'closed','expected_status'=>'open'])->assertOk();
+        $this->getJson($root.'/notifications',$a)->assertOk()->assertJsonPath('groups.studio_replies.total',0);
+    }
     public function test_private_requests_and_approval(): void {
         $root='/api/v1/sensaciones/customers';$admin='/api/v1/sensaciones/studio';
         $a=$this->register('70000001');$b=$this->register('70000002');
@@ -140,11 +157,15 @@ class NexoraCustomerInboxTest extends TestCase {
         $this->getJson($url.'/file',$a)->assertNotFound();
         $this->patchJson($admin.'/customer-deliveries/'.$id,['status'=>'ready','expected_status'=>'draft'])->assertOk();
         $this->getJson($root.'/threads/'.$thread,$a)->assertJsonCount(1,'deliveries')->assertJsonMissingPath('deliveries.0.path');
+        $this->getJson($root.'/notifications',$a)->assertOk()->assertJsonPath('groups.reviews_due.total',1)->assertJsonPath('groups.reviews_due.items.0.delivery_id',$id);
+        $this->getJson($root.'/notifications',$b)->assertOk()->assertJsonPath('groups.reviews_due.total',0);
         $this->getJson($url.'/file',$b)->assertNotFound();
         $this->patchJson($url.'/review',['status'=>'approved'],$b)->assertNotFound();
         $this->get($url.'/file',$a)->assertOk()->assertHeader('Content-Type','application/octet-stream');
         $this->patchJson($url.'/review',['status'=>'revision'],$a)->assertUnprocessable();
         $this->patchJson($url.'/review',['status'=>'revision','feedback'=>'Ajustar color'],$a)->assertOk();
+        $this->getJson($admin.'/customer-notifications')->assertOk()->assertJsonPath('groups.revisions.total',1)->assertJsonPath('groups.revisions.items.0.delivery_id',$id);
+        $this->getJson($root.'/notifications',$a)->assertOk()->assertJsonPath('groups.reviews_due.total',0);
         $this->patchJson($url.'/review',['status'=>'approved'],$a)->assertStatus(409);
         $this->patchJson($admin.'/customer-deliveries/'.$id,['status'=>'withdrawn','expected_status'=>'revision'])->assertOk();
         $this->getJson($url.'/file',$a)->assertNotFound();

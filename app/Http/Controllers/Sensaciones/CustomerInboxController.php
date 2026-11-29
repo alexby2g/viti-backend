@@ -125,6 +125,46 @@ class CustomerInboxController extends Controller
         });
         return $this->json(['sent'=>true],201);
     }
+    // Action-oriented inbox summary, not a read receipt or push notification.
+    // All lists are bounded; counts cover the matching scope.
+    private function notificationGroup($query,string $order='id'): array {
+        return ['total'=>(clone $query)->count(),'items'=>$query->orderByDesc($order)->limit(20)->get()->all()];
+    }
+    private function latestSender(string $sender,?int $customerId=null) {
+        $query=DB::table(self::T.' as t')->join(self::C.' as c','c.id','=','t.customer_id')
+            ->join(self::M.' as m','m.thread_id','=','t.id')
+            ->where('t.status','open')->whereIn('c.status',['pending','approved'])
+            ->where('m.sender',$sender)
+            ->whereNotExists(function($q){$q->selectRaw('1')->from(self::M.' as later')->whereColumn('later.thread_id','t.id')->whereColumn('later.id','>','m.id');})
+            ->select('t.id as thread_id','t.subject','m.created_at as event_at','m.id as event_id');
+        if($customerId!==null)$query->where('t.customer_id',$customerId);
+        return $query;
+    }
+    private function deliveryNotifications(string $status,?int $customerId=null): ?array {
+        if(!CustomerDeliveryController::available())return null;
+        $query=DB::table('nexora_customer_deliveries as d')->join(self::T.' as t',function($j){$j->on('t.id','=','d.thread_id')->on('t.customer_id','=','d.customer_id');})
+            ->join(self::C.' as c','c.id','=','d.customer_id')->where('c.status','approved')->where('d.status',$status)
+            ->select('d.id as delivery_id','t.id as thread_id','t.subject','d.title','d.updated_at as event_at');
+        if($customerId!==null)$query->where('d.customer_id',$customerId);
+        return $this->notificationGroup($query,'d.id');
+    }
+    public function notifications(Request $request) {
+        $owner=$this->customer($request);
+        return $this->json(['groups'=>[
+            'studio_replies'=>$this->notificationGroup($this->latestSender('studio',(int)$owner->id),'m.id'),
+            'reviews_due'=>$owner->status==='approved'?$this->deliveryNotifications('ready',(int)$owner->id):null
+        ],'checked_at'=>now()->toIso8601String()]);
+    }
+    public function adminNotifications() {
+        $this->enabled();
+        $pending=DB::table(self::C)->where('status','pending')->count();
+        return $this->json(['groups'=>[
+            'pending_accounts'=>['total'=>$pending,'items'=>[]],
+            'awaiting_reply'=>$this->notificationGroup($this->latestSender('customer'),'m.id'),
+            'revisions'=>$this->deliveryNotifications('revision'),
+            'approved'=>$this->deliveryNotifications('approved')
+        ],'checked_at'=>now()->toIso8601String()]);
+    }
     public function customers(Request $request) {
         $this->enabled();
         $d=$request->validate(['status'=>'nullable|in:pending,approved,suspended','q'=>'nullable|string|max:120']);

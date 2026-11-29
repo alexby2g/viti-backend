@@ -23,6 +23,7 @@ Route::prefix('sensaciones')->group(function () {
     Route::patch('customers/deliveries/{id}/review',[CustomerDeliveryController::class,'review'])->whereNumber('id')->middleware('throttle:10,1,nexora-delivery-review');
     Route::get('customers/attachments/{id}/file',[CustomerAttachmentController::class,'customerFile'])->whereNumber('id')->middleware('throttle:20,1,nexora-customer-download');
     Route::post('customers/logout',[CustomerInboxController::class,'logout'])->middleware('throttle:10,1,nexora-customer-logout');
+    Route::get('customers/notifications',[CustomerInboxController::class,'notifications'])->middleware('throttle:20,1,nexora-customer-notifications');
     Route::get('customers/dashboard',[CustomerInboxController::class,'dashboard'])->middleware('throttle:30,1,nexora-customer-dashboard');
     Route::post('customers/threads',[CustomerInboxController::class,'createThread'])->middleware('throttle:5,10,nexora-customer-thread');
     Route::get('customers/threads/{id}',[CustomerInboxController::class,'thread'])->whereNumber('id')->middleware('throttle:60,1,nexora-customer-detail');
@@ -61,6 +62,7 @@ Route::prefix('sensaciones')->group(function () {
         Route::delete('studio/community/creators/{id}/works/{proposalId}',[CreatorProfileController::class,'unlink'])->whereNumber('id')->whereNumber('proposalId');
         Route::get('studio/community',[CommunityController::class,'studio']);
         Route::patch('studio/community/{id}',[CommunityController::class,'review'])->whereNumber('id');
+        Route::get('studio/customer-notifications',[CustomerInboxController::class,'adminNotifications']);
         Route::get('studio/customers',[CustomerInboxController::class,'customers']);
         Route::patch('studio/customers/{id}',[CustomerInboxController::class,'review'])->whereNumber('id');
         Route::post('studio/customer-inbox/{id}/deliveries',[CustomerDeliveryController::class,'store'])->whereNumber('id')->middleware('throttle:5,1,nexora-delivery-upload');
