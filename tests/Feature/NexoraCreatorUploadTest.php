@@ -24,6 +24,8 @@ class NexoraCreatorUploadTest extends TestCase
         config(['sensaciones.enabled'=>true,'sensaciones.community_enabled'=>true,
             'sensaciones.community_assets_enabled'=>true,'sensaciones.creator_profiles_enabled'=>true,
             'sensaciones.creator_access_enabled'=>true,'sensaciones.creator_uploads_enabled'=>true]);
+        // Exercise authorization independently of the shared per-IP rate limit.
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         Storage::fake('private_uploads');
     }
 
