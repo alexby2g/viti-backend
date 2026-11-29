@@ -109,7 +109,7 @@ class CreatorAccessController extends Controller
                 return $row;
             });
         }
-        return $this->privateJson(['uploads_enabled'=>$uploads,'profile'=>['id'=>(int)$profile->id,'name'=>$profile->name,
+        return $this->privateJson(['uploads_enabled'=>$uploads,'cloud'=>CreatorCloudController::limits(),'profile'=>['id'=>(int)$profile->id,'name'=>$profile->name,
             'specialty'=>$profile->specialty,'published'=>(bool)$profile->published],'proposals'=>$page]);
     }
 

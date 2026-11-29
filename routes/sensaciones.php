@@ -9,6 +9,7 @@ use App\Http\Controllers\Sensaciones\CommunityAssetController;
 use App\Http\Controllers\Sensaciones\CreatorProfileController;
 use App\Http\Controllers\Sensaciones\CreatorAccessController;
 use App\Http\Controllers\Sensaciones\CreatorUploadController;
+use App\Http\Controllers\Sensaciones\CreatorCloudController;
 
 Route::prefix('sensaciones')->group(function () {
     Route::get('sitemap.xml',[\App\Http\Controllers\Sensaciones\SitemapController::class,'index'])->middleware('throttle:60,1');
@@ -18,6 +19,8 @@ Route::prefix('sensaciones')->group(function () {
     Route::get('creator-access/dashboard',[CreatorAccessController::class,'dashboard'])->middleware('throttle:30,1');
     Route::post('creator-access/proposals',[CreatorAccessController::class,'submit'])->middleware('throttle:3,10');
     Route::post('creator-access/proposals/{id}/upload',[CreatorUploadController::class,'store'])->whereNumber('id')->middleware('throttle:3,10');
+    Route::post('creator-access/proposals/{id}/cloud',[CreatorCloudController::class,'begin'])->whereNumber('id')->middleware('throttle:6,1');
+    Route::post('creator-access/cloud/{id}/finish',[CreatorCloudController::class,'finish'])->whereUuid('id')->middleware('throttle:10,1');
     Route::post('creator-access/logout',[CreatorAccessController::class,'logout'])->middleware('throttle:10,1');
     Route::get('community/creators',[CreatorProfileController::class,'index'])->middleware('throttle:60,1');
     Route::get('community/creators/{id}',[CreatorProfileController::class,'show'])->whereNumber('id')->middleware('throttle:60,1');

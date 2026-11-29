@@ -60,7 +60,10 @@ class CreatorUploadController extends Controller
                 $profile=$auth->access($request,true);
                 $proposal=$this->ownedPending((int)$profile->id,$id);
                 abort_unless($proposal->kind==='design'?$kind==='photo':$proposal->kind===$kind,422,'El tipo de archivo no coincide con la propuesta.');
-                abort_if(DB::table(self::TABLE)->where('profile_id',$profile->id)->count()>=20,409,'Límite del piloto: 20 cargas por perfil. Contacta al estudio.');
+                if(Schema::hasTable('nexora_creator_cloud_tickets')){
+                    abort_if(DB::table('nexora_creator_cloud_tickets')->where('proposal_id',$id)->whereNull('upload_id')->where('expires_at','>',now())->exists(),409,'Existe una reserva de carga en la nube.');
+                }
+                CreatorCloudController::enforceQuota((int)$profile->id,(int)$file->getSize());
                 $path=$disk->putFileAs('nexora/community/staged',$file,Str::uuid().'.'.$types[$mime]);
                 abort_unless($path,503,'No se pudo guardar el archivo.');
                 return DB::table(self::TABLE)->insertGetId([
