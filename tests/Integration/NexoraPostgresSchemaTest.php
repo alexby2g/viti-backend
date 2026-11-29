@@ -28,7 +28,7 @@ class NexoraPostgresSchemaTest extends TestCase
         $this->assertCount(9,$files);
         $tables=['nexora_community_proposals','nexora_community_assets','nexora_creator_profiles',
             'nexora_creator_works','nexora_creator_access','nexora_creator_submissions',
-            'nexora_creator_uploads','nexora_creator_cloud_tickets','nexora_customers','nexora_customer_threads','nexora_customer_messages','nexora_customer_attachments','nexora_customer_deliveries'];
+            'nexora_creator_uploads','nexora_creator_cloud_tickets','nexora_customers','nexora_customer_threads','nexora_customer_messages','nexora_customer_attachments','nexora_customer_deliveries','nexora_delivery_quota_lock'];
 
         DB::transaction(function()use($files,$tables){
             Schema::create('viti_ci_existing_record',function(Blueprint $table){

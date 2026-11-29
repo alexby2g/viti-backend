@@ -14,11 +14,13 @@ class CustomerDeliveryController extends Controller
     public const MAX_BYTES=20971520;
     private const CUSTOMER_QUOTA=104857600;
     private const CUSTOMER_COUNT=10;
+    private const GLOBAL_QUOTA=262144000;
+    private const GLOBAL_COUNT=100;
     private const TYPES=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','video/mp4'=>'mp4','video/webm'=>'webm','application/pdf'=>'pdf','audio/mpeg'=>'mp3','audio/wav'=>'wav','audio/x-wav'=>'wav','audio/vnd.wave'=>'wav'];
     public static function available(): bool {
         return config('sensaciones.enabled')&&config('sensaciones.customer_inbox_enabled')
             &&config('sensaciones.customer_deliveries_enabled')&&Schema::hasTable(self::TABLE)
-            &&Schema::hasTable('nexora_customers')&&Schema::hasTable('nexora_customer_threads')
+            &&Schema::hasTable('nexora_delivery_quota_lock')&&Schema::hasTable('nexora_customers')&&Schema::hasTable('nexora_customer_threads')
             &&(!app()->isProduction()||config('filesystems.disks.private_uploads.driver')==='s3');
     }
     private function json(array $data,int $status=200) {
@@ -45,6 +47,8 @@ class CustomerDeliveryController extends Controller
         $disk=Storage::disk('private_uploads');$path=null;
         try {
             $row=DB::transaction(function()use($request,$thread,$id,$data,$file,$mime,$bytes,$name,$disk,&$path){
+                // Serialize all new delivery reservations across customer accounts.
+                abort_unless(DB::table('nexora_delivery_quota_lock')->where('id',1)->lockForUpdate()->first(),503,'Control de cuota no disponible.');
                 $owner=DB::table('nexora_customers')->where('id',$thread->customer_id)->lockForUpdate()->first();
                 $current=DB::table('nexora_customer_threads')->where('id',$id)->where('customer_id',$thread->customer_id)->lockForUpdate()->first();
                 abort_unless($owner&&$current,404);
@@ -52,6 +56,7 @@ class CustomerDeliveryController extends Controller
                 $existing=DB::table(self::TABLE)->where('request_id',$data['request_id'])->first();
                 if($existing){abort_unless((int)$existing->thread_id===$id,409);return $existing;}
                 abort_unless($current->status==='open',409,'La solicitud está cerrada.');
+                abort_if(DB::table(self::TABLE)->count()>=self::GLOBAL_COUNT||(int)DB::table(self::TABLE)->sum('bytes')+$bytes>self::GLOBAL_QUOTA,409,'Límite global de entregas alcanzado. Contacta al estudio.');
                 $quota=DB::table(self::TABLE)->where('customer_id',$owner->id);
                 abort_if($quota->count()>=self::CUSTOMER_COUNT||(int)$quota->sum('bytes')+$bytes>self::CUSTOMER_QUOTA,409,'Cuota de entregas alcanzada.');
                 $path=$disk->putFileAs('nexora/customer-deliveries',$file,Str::uuid().'.'.self::TYPES[$mime]);

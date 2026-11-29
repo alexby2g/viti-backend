@@ -127,6 +127,14 @@ class NexoraCustomerInboxTest extends TestCase {
         $id=$this->post($path,$payload(),['Accept'=>'application/json'])->assertCreated()->assertJsonPath('status','draft')->assertJsonMissingPath('path')->json('id');
         $this->post($path,$payload(),['Accept'=>'application/json'])->assertCreated()->assertJsonPath('id',$id);
         $this->assertDatabaseCount('nexora_customer_deliveries',1);
+        $this->assertDatabaseHas('nexora_delivery_quota_lock',['id'=>1]);
+        // Simulate prior registered usage across other customers without writing large objects.
+        $fixture=(array)DB::table('nexora_customer_deliveries')->find($id);unset($fixture['id']);$fixture['request_id']='12345678-1234-4234-8234-123456789abd';$fixture['customer_id']=$other->id;$fixture['bytes']=262144000;$fixture['status']='withdrawn';
+        $fixtureId=DB::table('nexora_customer_deliveries')->insertGetId($fixture);
+        $next=$payload();$next['request_id']='12345678-1234-4234-8234-123456789abe';
+        $this->post($path,$next,['Accept'=>'application/json'])->assertStatus(409);
+        $this->post($path,$payload(),['Accept'=>'application/json'])->assertCreated()->assertJsonPath('id',$id);
+        DB::table('nexora_customer_deliveries')->where('id',$fixtureId)->delete();
         $this->getJson($root.'/threads/'.$thread,$a)->assertJsonCount(0,'deliveries');
         $url=$root.'/deliveries/'.$id;
         $this->getJson($url.'/file',$a)->assertNotFound();
