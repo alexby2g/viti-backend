@@ -1,0 +1,3 @@
+_Final validation on main — Nexora 9.3_
+
+Run isolated SQLite integration CI on main as well as on the development branch. Before merging, verify test database and object storage isolation, record main SHA and production service deployment, confirm backup and rollback procedure, and review migrations for additive changes. Do not run integration tests against production records. All Nexora community modules remain disabled by default. Verify Viti auth, role guards and API compatibility on main without changing live records; write/upload tests must use isolated data. This commit only enables the main CI trigger and records the release procedure; no migrations or deployment performed.

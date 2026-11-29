@@ -1,7 +1,7 @@
 name: Nexora backend integration
 on:
   push:
-    branches: [nexora-community-84-dev]
+    branches: [nexora-community-84-dev, main]
   pull_request:
     branches: [main]
     paths:
