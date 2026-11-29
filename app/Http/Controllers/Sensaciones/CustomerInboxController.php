@@ -99,15 +99,15 @@ class CustomerInboxController extends Controller
         });
         return $this->json(['id'=>$id],201);
     }
-    private function detail($thread): array {
+    private function detail($thread,bool $admin=false,bool $approved=false): array {
         $messages=DB::table(self::M)->where('thread_id',$thread->id)->select('id','sender','body','created_at')
             ->orderByDesc('id')->paginate(40);
-        return ['thread'=>$thread,'messages'=>$messages->toArray(),'attachments_enabled'=>CustomerAttachmentController::available(),'attachment_max_bytes'=>CustomerAttachmentController::MAX_BYTES,'attachments'=>CustomerAttachmentController::metadata((int)$thread->id)];
+        return ['thread'=>$thread,'messages'=>$messages->toArray(),'attachments_enabled'=>CustomerAttachmentController::available(),'attachment_max_bytes'=>CustomerAttachmentController::MAX_BYTES,'attachments'=>CustomerAttachmentController::metadata((int)$thread->id),'deliveries_enabled'=>CustomerDeliveryController::available()&&($admin||$approved),'delivery_max_bytes'=>CustomerDeliveryController::MAX_BYTES,'deliveries'=>($admin||$approved)?CustomerDeliveryController::metadata((int)$thread->id,$admin):[]];
     }
     public function thread(Request $request,int $id) {
         $row=$this->customer($request);
         $thread=DB::table(self::T)->where('customer_id',$row->id)->find($id);
-        abort_unless($thread,404);return $this->json($this->detail($thread));
+        abort_unless($thread,404);return $this->json($this->detail($thread,false,$row->status==='approved'));
     }
     private function append($thread,string $sender,string $body,?int $admin=null): void {
         abort_unless($thread->status==='open',409,'La solicitud está cerrada.');
@@ -152,7 +152,7 @@ class CustomerInboxController extends Controller
     public function adminThread(int $id) {
         $this->enabled();$thread=DB::table(self::T.' as t')->join(self::C.' as c','c.id','=','t.customer_id')
             ->select('t.*','c.full_name','c.phone','c.status as customer_status')->where('t.id',$id)->first();
-        abort_unless($thread,404);return $this->json($this->detail($thread));
+        abort_unless($thread,404);return $this->json($this->detail($thread,true));
     }
     public function adminReply(Request $request,int $id) {
         $this->enabled();$d=$request->validate(['body'=>'required|string|max:2000']);

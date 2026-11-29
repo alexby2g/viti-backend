@@ -107,6 +107,43 @@ class NexoraCustomerInboxTest extends TestCase {
         $this->assertDatabaseCount('nexora_customer_attachments',1);
     }
 
+    public function test_delivery_draft_publication_review_withdrawal_and_owner_permissions(): void {
+        (require database_path('migrations/2026_11_29_070000_create_nexora_customer_deliveries.php'))->up();
+        \Illuminate\Support\Facades\Storage::fake('private_uploads');
+        $root='/api/v1/sensaciones/customers';$admin='/api/v1/sensaciones/studio';
+        $a=$this->register('70000021');$b=$this->register('70000022');
+        $thread=$this->postJson($root.'/threads',['kind'=>'photo','subject'=>'Entrega','body'=>'Prueba'],$a)->assertCreated()->json('id');
+        $owner=DB::table('nexora_customers')->where('phone','+59170000021')->first();
+        $other=DB::table('nexora_customers')->where('phone','+59170000022')->first();
+        $this->getJson($root.'/threads/'.$thread,$a)->assertJsonPath('deliveries_enabled',false);
+        config(['sensaciones.customer_deliveries_enabled'=>true]);
+        $this->getJson($root.'/threads/'.$thread,$a)->assertJsonPath('deliveries_enabled',false);
+        $this->postJson($admin.'/customer-inbox/'.$thread.'/deliveries',[])->assertUnauthorized();
+        $user=new Usuario(['rol'=>'superadmin']);$user->id=1;Sanctum::actingAs($user);
+        foreach([$owner,$other] as $row)$this->patchJson($admin.'/customers/'.$row->id,['status'=>'approved','expected_status'=>'pending'])->assertOk();
+        $payload=fn()=>['title'=>'Vista final','file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('foto.png',base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=')),
+            'request_id'=>'12345678-1234-4234-8234-123456789abc','rights'=>'1'];
+        $path=$admin.'/customer-inbox/'.$thread.'/deliveries';
+        $id=$this->post($path,$payload(),['Accept'=>'application/json'])->assertCreated()->assertJsonPath('status','draft')->assertJsonMissingPath('path')->json('id');
+        $this->post($path,$payload(),['Accept'=>'application/json'])->assertCreated()->assertJsonPath('id',$id);
+        $this->assertDatabaseCount('nexora_customer_deliveries',1);
+        $this->getJson($root.'/threads/'.$thread,$a)->assertJsonCount(0,'deliveries');
+        $url=$root.'/deliveries/'.$id;
+        $this->getJson($url.'/file',$a)->assertNotFound();
+        $this->patchJson($admin.'/customer-deliveries/'.$id,['status'=>'ready','expected_status'=>'draft'])->assertOk();
+        $this->getJson($root.'/threads/'.$thread,$a)->assertJsonCount(1,'deliveries')->assertJsonMissingPath('deliveries.0.path');
+        $this->getJson($url.'/file',$b)->assertNotFound();
+        $this->patchJson($url.'/review',['status'=>'approved'],$b)->assertNotFound();
+        $this->get($url.'/file',$a)->assertOk()->assertHeader('Content-Type','application/octet-stream');
+        $this->patchJson($url.'/review',['status'=>'revision'],$a)->assertUnprocessable();
+        $this->patchJson($url.'/review',['status'=>'revision','feedback'=>'Ajustar color'],$a)->assertOk();
+        $this->patchJson($url.'/review',['status'=>'approved'],$a)->assertStatus(409);
+        $this->patchJson($admin.'/customer-deliveries/'.$id,['status'=>'withdrawn','expected_status'=>'revision'])->assertOk();
+        $this->getJson($url.'/file',$a)->assertNotFound();
+        $this->getJson($root.'/threads/'.$thread,$a)->assertJsonCount(0,'deliveries');
+        $this->getJson($admin.'/customer-inbox/'.$thread)->assertJsonPath('deliveries.0.status','withdrawn');
+    }
+
     public function test_flag_and_invalid_login(): void {
         $root='/api/v1/sensaciones/customers';
         $this->postJson($root.'/login',['phone'=>'70000003','password'=>'incorrecta'])->assertUnauthorized();
