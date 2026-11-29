@@ -1,0 +1,3 @@
+# PostgreSQL release gate
+The new CI job uses a disposable PostgreSQL 16 service with fixture credentials, no Render or Neon secrets. It verifies all six additive Nexora migrations (eight tables), an insert with the pending default, and reverse migration preserving a sentinel legacy row. It refuses to run outside GitHub Actions or with unexpected database configuration or an existing schema. This does not replace full Laravel feature tests or a production backup.
+Render currently runs migrate --force on startup when RUN_MIGRATIONS=true. Keep the backend main unchanged until both isolated jobs have confirmed results and a backup/release procedure is verified. Production rollback should restore code without automatically dropping newly populated tables.
