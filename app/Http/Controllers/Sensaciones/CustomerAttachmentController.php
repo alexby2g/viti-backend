@@ -39,6 +39,8 @@ class CustomerAttachmentController extends Controller
         $file=$request->file('file');$mime=$file->getMimeType();$bytes=$file->getSize();
         abort_unless(isset(self::TYPES[$mime])&&$bytes>0,422,'Formato de archivo no admitido.');
         $name=mb_substr(preg_replace('/[\x00-\x1f\x7f\/\\\\]+/u','_', $file->getClientOriginalName())?:'archivo',0,180);
+        $stem=mb_substr(pathinfo($name,PATHINFO_FILENAME),0,160);
+        $name=($stem!==''?$stem:'archivo').'.'.self::TYPES[$mime];
         $disk=Storage::disk('private_uploads');$path=null;
         try{
             $record=DB::transaction(function()use($auth,$request,$id,$data,$file,$mime,$bytes,$name,$disk,&$path){
