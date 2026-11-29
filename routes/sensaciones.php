@@ -46,6 +46,7 @@ Route::prefix('sensaciones')->group(function () {
         Route::delete('studio/community/creators/{id}/works/{proposalId}',[CreatorProfileController::class,'unlink'])->whereNumber('id')->whereNumber('proposalId');
         Route::get('studio/community',[CommunityController::class,'studio']);
         Route::patch('studio/community/{id}',[CommunityController::class,'review'])->whereNumber('id');
+        Route::get('studio/control-center',[\App\Http\Controllers\Sensaciones\ControlCenterController::class,'show']);
         Route::get('studio/overview',[\App\Http\Controllers\Sensaciones\StudioOverviewController::class,'show']);
         Route::patch('studio/media/{id}/metadata',[MediaController::class,'edit'])->whereNumber('id');
         Route::get('studio/settings',[SettingsController::class,'studio']);
