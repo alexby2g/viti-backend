@@ -24,6 +24,32 @@ class NexoraCustomerInboxTest extends TestCase {
         $token=$this->postJson($root.'/login',$p)->assertOk()->json('token');
         return ['X-Nexora-Customer-Token'=>$token];
     }
+    public function test_quotes_are_private_and_customer_decisions_are_final(): void {
+        (require database_path('migrations/2026_11_29_090000_create_nexora_customer_quotes.php'))->up();
+        $root='/api/v1/sensaciones/customers';$studio='/api/v1/sensaciones/studio';
+        $a=$this->register('70000051');$b=$this->register('70000052');
+        $thread=$this->postJson($root.'/threads',['kind'=>'video','subject'=>'Evento','body'=>'Cotizar'],$a)->assertCreated()->json('id');
+        $client=$root.'/threads/'.$thread.'/quotes';$admin=$studio.'/customer-inbox/'.$thread.'/quotes';
+        $this->getJson($client,$a)->assertNotFound();
+        config(['sensaciones.customer_quotes_enabled'=>true]);
+        $this->getJson($client)->assertUnauthorized();
+        $this->getJson($admin)->assertUnauthorized();
+        $this->getJson($client,$a)->assertForbidden();
+        $this->getJson($client,$b)->assertNotFound();
+        $user=new Usuario(['rol'=>'superadmin']);$user->id=1;Sanctum::actingAs($user);
+        $payload=['title'=>'Video de evento','scope'=>'Edición y entrega digital','amount_centavos'=>150000];
+        $this->postJson($admin,$payload)->assertStatus(409);
+        DB::table('nexora_customers')->whereIn('phone',['+59170000051','+59170000052'])->update(['status'=>'approved']);
+        $this->postJson($admin,array_replace($payload,['amount_centavos'=>0]))->assertUnprocessable();
+        $quote=$this->postJson($admin,$payload)->assertCreated()->json('id');
+        $this->postJson($admin,$payload)->assertStatus(409);
+        $this->getJson($client,$a)->assertOk()->assertJsonPath('currency','BOB')->assertJsonPath('quotes.data.0.amount_centavos',150000)->assertJsonMissingPath('quotes.data.0.issued_by');
+        $this->patchJson($client.'/'.$quote,['status'=>'accepted'],$b)->assertNotFound();
+        $this->patchJson($client.'/'.$quote,['status'=>'accepted'],$a)->assertOk();
+        $this->patchJson($client.'/'.$quote,['status'=>'rejected'],$a)->assertStatus(409);
+        $this->patchJson($admin.'/'.$quote.'/withdraw',[])->assertStatus(409);
+        $this->getJson($admin)->assertOk()->assertJsonPath('quotes.data.0.status','accepted');
+    }
     public function test_notification_summaries_scope_latest_sender_and_permissions(): void {
         $root='/api/v1/sensaciones/customers';$admin='/api/v1/sensaciones/studio';
         $a=$this->register('70000031');$b=$this->register('70000032');
