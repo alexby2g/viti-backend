@@ -10,13 +10,14 @@ class ControlCenterController extends Controller
 {
     public function show(Request $request) {
         $filters=$request->validate(['q'=>'nullable|string|max:80']);
-        $tables=[];$counts=[];$profiles=null;$temporary=null;$usage=null;$database=false;
+        $tables=[];$counts=[];$profiles=null;$temporary=null;$usage=null;$cloudUsage=null;$database=false;
         $required=['nexora_community_proposals','nexora_community_assets','nexora_creator_profiles',
             'nexora_creator_works','nexora_creator_access','nexora_creator_submissions',
-            'nexora_creator_uploads','nexora_creator_cloud_tickets'];
+            'nexora_creator_uploads','nexora_creator_cloud_tickets','nexora_customer_attachments','nexora_customer_deliveries','nexora_delivery_quota_lock'];
         try {
             DB::connection()->getPdo();$database=true;
             foreach($required as $table)$tables[$table]=Schema::hasTable($table);
+            $cloudUsage=CloudManagerController::registered();
             if($tables['nexora_community_proposals']){
                 foreach(['pending','approved','rejected'] as $status)$counts['proposals_'.$status]=DB::table('nexora_community_proposals')->where('status',$status)->count();
             }
@@ -53,14 +54,14 @@ class ControlCenterController extends Controller
                 });
             }
         } catch (\Throwable $e) {
-            report($e);$database=false;$tables=[];$counts=[];$profiles=null;$temporary=null;$usage=null;
+            report($e);$database=false;$tables=[];$counts=[];$profiles=null;$temporary=null;$usage=null;$cloudUsage=null;
         }
         $flags=[];
         foreach(['enabled','community_enabled','community_assets_enabled','creator_profiles_enabled',
-            'creator_access_enabled','creator_uploads_enabled','creator_cloud_enabled'] as $flag)$flags[$flag]=(bool)config('sensaciones.'.$flag);
+            'creator_access_enabled','creator_uploads_enabled','creator_cloud_enabled','customer_inbox_enabled','customer_attachments_enabled','customer_deliveries_enabled'] as $flag)$flags[$flag]=(bool)config('sensaciones.'.$flag);
         $disk=config('filesystems.disks.private_uploads',[]);
         return response()->json(['database_available'=>$database,'tables'=>$tables,'flags'=>$flags,
-            'counts'=>$counts,'usage'=>$usage,'temporary'=>$temporary,'profiles'=>$profiles,
+            'counts'=>$counts,'usage'=>$usage,'temporary'=>$temporary,'profiles'=>$profiles,'cloud_usage'=>$cloudUsage,
             'limits'=>['files'=>20,'bytes'=>314572800],
             'storage'=>['driver'=>$disk['driver']??'unknown','configured'=>($disk['driver']??null)==='s3'&&!empty($disk['bucket'])&&!empty($disk['key'])&&!empty($disk['secret'])&&!empty($disk['endpoint']),
                 'connection_verified'=>false,'physical_usage_verified'=>false]

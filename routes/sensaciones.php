@@ -71,6 +71,7 @@ Route::prefix('sensaciones')->group(function () {
         Route::get('studio/customer-inbox/{id}',[CustomerInboxController::class,'adminThread'])->whereNumber('id');
         Route::post('studio/customer-inbox/{id}/messages',[CustomerInboxController::class,'adminReply'])->whereNumber('id');
         Route::patch('studio/customer-inbox/{id}',[CustomerInboxController::class,'close'])->whereNumber('id');
+        Route::get('studio/cloud-manager/delivery-audit',[\App\Http\Controllers\Sensaciones\CloudManagerController::class,'auditDeliveries'])->middleware('throttle:2,1,nexora-delivery-audit');
         Route::get('studio/control-center',[\App\Http\Controllers\Sensaciones\ControlCenterController::class,'show']);
         Route::get('studio/overview',[\App\Http\Controllers\Sensaciones\StudioOverviewController::class,'show']);
         Route::patch('studio/media/{id}/metadata',[MediaController::class,'edit'])->whereNumber('id');
