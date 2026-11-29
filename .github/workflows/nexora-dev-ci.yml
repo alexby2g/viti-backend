@@ -1,0 +1,60 @@
+name: Nexora backend integration
+on:
+  push:
+    branches: [nexora-community-84-dev]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/Http/Controllers/Sensaciones/**'
+      - 'routes/sensaciones.php'
+      - 'config/sensaciones.php'
+      - 'database/migrations/**'
+      - 'tests/**'
+      - '.github/workflows/nexora-dev-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nexora-backend-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  isolated:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      DATABASE_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      PRIVATE_FILESYSTEM_DRIVER: local
+      PUBLIC_FILESYSTEM_DRIVER: local
+      SENSACIONES_ENABLED: 'false'
+      NEXORA_COMMUNITY_ENABLED: 'false'
+      NEXORA_COMMUNITY_ASSETS_ENABLED: 'false'
+      NEXORA_CREATOR_PROFILES_ENABLED: 'false'
+      NEXORA_CREATOR_ACCESS_ENABLED: 'false'
+      NEXORA_CREATOR_UPLOADS_ENABLED: 'false'
+      NEXORA_CREATOR_CLOUD_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, fileinfo, pdo_sqlite
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: PHP syntax
+        run: |
+          find app/Http/Controllers/Sensaciones -name '*.php' -print0 | xargs -0 -n1 php -l
+          find database/migrations -name '*nexora*' -print0 | xargs -0 -n1 php -l
+          php -l routes/sensaciones.php
+      - name: Isolated Nexora feature tests
+        run: vendor/bin/phpunit --filter Nexora tests/Feature
+      - name: Cloud header unit tests
+        run: vendor/bin/phpunit tests/Unit/NexoraCloudHeaderTest.php
