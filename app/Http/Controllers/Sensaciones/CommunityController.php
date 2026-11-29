@@ -34,7 +34,13 @@ class CommunityController extends Controller
                 return $row;
             });
         }
+        $uploads=$admin&&CreatorUploadController::available();
+        if($uploads){
+            $staged=CreatorUploadController::forProposals($page->getCollection()->pluck('id'));
+            $page->through(function($row)use($staged){$row->creator_upload=CreatorUploadController::present($staged->get($row->id));return $row;});
+        }
         $data=$page->toArray();
+        if($admin)$data['creator_uploads_enabled']=$uploads;
         $data['assets_enabled']=$enabled;
         return $data;
     }

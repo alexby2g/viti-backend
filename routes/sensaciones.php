@@ -8,6 +8,7 @@ use App\Http\Controllers\Sensaciones\CommunityController;
 use App\Http\Controllers\Sensaciones\CommunityAssetController;
 use App\Http\Controllers\Sensaciones\CreatorProfileController;
 use App\Http\Controllers\Sensaciones\CreatorAccessController;
+use App\Http\Controllers\Sensaciones\CreatorUploadController;
 
 Route::prefix('sensaciones')->group(function () {
     Route::get('sitemap.xml',[\App\Http\Controllers\Sensaciones\SitemapController::class,'index'])->middleware('throttle:60,1');
@@ -16,6 +17,7 @@ Route::prefix('sensaciones')->group(function () {
     Route::post('creator-access/exchange',[CreatorAccessController::class,'exchange'])->middleware('throttle:5,1');
     Route::get('creator-access/dashboard',[CreatorAccessController::class,'dashboard'])->middleware('throttle:30,1');
     Route::post('creator-access/proposals',[CreatorAccessController::class,'submit'])->middleware('throttle:3,10');
+    Route::post('creator-access/proposals/{id}/upload',[CreatorUploadController::class,'store'])->whereNumber('id')->middleware('throttle:3,10');
     Route::post('creator-access/logout',[CreatorAccessController::class,'logout'])->middleware('throttle:10,1');
     Route::get('community/creators',[CreatorProfileController::class,'index'])->middleware('throttle:60,1');
     Route::get('community/creators/{id}',[CreatorProfileController::class,'show'])->whereNumber('id')->middleware('throttle:60,1');
@@ -27,6 +29,8 @@ Route::prefix('sensaciones')->group(function () {
     Route::get('media/{id}/poster',[MediaController::class,'poster'])->whereNumber('id')->middleware('throttle:120,1');
     Route::get('media/{id}/file', [MediaController::class,'file'])->whereNumber('id')->middleware('throttle:120,1');
     Route::middleware(['auth:sanctum','superadmin','throttle:30,1'])->group(function () {
+        Route::get('studio/community/creator-uploads/{id}/file',[CreatorUploadController::class,'preview'])->whereNumber('id');
+        Route::patch('studio/community/creator-uploads/{id}',[CreatorUploadController::class,'review'])->whereNumber('id');
         Route::post('studio/community/{id}/asset',[CommunityAssetController::class,'store'])->whereNumber('id');
         Route::patch('studio/community/assets/{id}',[CommunityAssetController::class,'visibility'])->whereNumber('id');
         Route::post('studio/community/creators/{id}/access',[CreatorAccessController::class,'grant'])->whereNumber('id');

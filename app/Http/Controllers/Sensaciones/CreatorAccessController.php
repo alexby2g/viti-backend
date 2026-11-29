@@ -78,7 +78,7 @@ class CreatorAccessController extends Controller
         return $this->privateJson(['token'=>$session,'expires_at'=>$expiry->toIso8601String()]);
     }
 
-    private function access(Request $request,bool $lock=false) {
+    public function access(Request $request,bool $lock=false) {
         $this->enabled();
         $token=$request->header('X-Nexora-Creator-Token');
         abort_unless(is_string($token)&&preg_match('/^[a-f0-9]{64}$/D',$token),401,'Acceso de creador requerido.');
@@ -98,7 +98,18 @@ class CreatorAccessController extends Controller
         $page=DB::table(self::PROPOSALS)->whereIn('id',$ids->merge($works)->unique()->values())
             ->select('id','title','kind','description','status','created_at')
             ->orderByDesc('id')->paginate(12);
-        return $this->privateJson(['profile'=>['id'=>(int)$profile->id,'name'=>$profile->name,
+        $uploads=CreatorUploadController::available();
+        if($uploads){
+            $staged=CreatorUploadController::forProposals($page->getCollection()->pluck('id'));
+            $owned=DB::table(self::SUBMISSIONS)->where('profile_id',$profile->id)->whereIn('proposal_id',$page->getCollection()->pluck('id'))->pluck('proposal_id')->map(fn($id)=>(int)$id)->all();
+            $attached=DB::table('nexora_community_assets')->whereIn('proposal_id',$page->getCollection()->pluck('id'))->pluck('proposal_id')->map(fn($id)=>(int)$id)->all();
+            $page->through(function($row)use($staged,$owned,$attached){
+                $row->upload=CreatorUploadController::present($staged->get($row->id));
+                $row->can_upload=$row->status==='pending'&&in_array((int)$row->id,$owned,true)&&!$row->upload&&!in_array((int)$row->id,$attached,true);
+                return $row;
+            });
+        }
+        return $this->privateJson(['uploads_enabled'=>$uploads,'profile'=>['id'=>(int)$profile->id,'name'=>$profile->name,
             'specialty'=>$profile->specialty,'published'=>(bool)$profile->published],'proposals'=>$page]);
     }
 
