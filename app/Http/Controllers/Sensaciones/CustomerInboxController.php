@@ -31,7 +31,7 @@ class CustomerInboxController extends Controller
     private function publicCustomer($row): array {
         return ['id'=>(int)$row->id,'full_name'=>$row->full_name,'phone'=>$row->phone,'status'=>$row->status];
     }
-    private function customer(Request $request,bool $lock=false) {
+    public function customer(Request $request,bool $lock=false) {
         $this->enabled();
         $token=$request->header('X-Nexora-Customer-Token');
         abort_unless(is_string($token)&&preg_match('/^[a-f0-9]{64}$/D',$token),401);
@@ -41,7 +41,7 @@ class CustomerInboxController extends Controller
         $row=$query->first();abort_unless($row,401);return $row;
     }
     public function availability() {
-        $this->enabled();return $this->json(['available'=>true]);
+        $this->enabled();return $this->json(['available'=>true,'attachments_enabled'=>CustomerAttachmentController::available(),'attachment_max_bytes'=>3145728]);
     }
     public function register(Request $request) {
         $this->enabled();
@@ -102,7 +102,7 @@ class CustomerInboxController extends Controller
     private function detail($thread): array {
         $messages=DB::table(self::M)->where('thread_id',$thread->id)->select('id','sender','body','created_at')
             ->orderByDesc('id')->paginate(40);
-        return ['thread'=>$thread,'messages'=>$messages->toArray()];
+        return ['thread'=>$thread,'messages'=>$messages->toArray(),'attachments_enabled'=>CustomerAttachmentController::available(),'attachments'=>CustomerAttachmentController::metadata((int)$thread->id)];
     }
     public function thread(Request $request,int $id) {
         $row=$this->customer($request);

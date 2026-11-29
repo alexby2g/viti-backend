@@ -63,6 +63,29 @@ class NexoraCustomerInboxTest extends TestCase {
         $this->getJson('/api/v1/sensaciones/studio/customers')->assertForbidden();
     }
 
+    public function test_attachments_are_private_and_retry_is_idempotent(): void {
+        (require database_path('migrations/2026_11_29_060000_create_nexora_customer_attachments.php'))->up();
+        config(['sensaciones.customer_attachments_enabled'=>true]);
+        \Illuminate\Support\Facades\Storage::fake('private_uploads');
+        $root='/api/v1/sensaciones/customers';
+        $a=$this->register('70000011');$b=$this->register('70000012');
+        $id=$this->postJson($root.'/threads',['kind'=>'photo','subject'=>'Material','body'=>'Archivo privado'],$a)->assertCreated()->json('id');
+        $payload=fn()=>['file'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('foto.png',base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=')),
+            'request_id'=>'12345678-1234-4234-8234-123456789abc','rights'=>'1'];
+        $path=$root.'/threads/'.$id.'/attachments';
+        $this->post($path,$payload(),$b+['Accept'=>'application/json'])->assertNotFound();
+        $file=$this->post($path,$payload(),$a+['Accept'=>'application/json'])->assertCreated()->json('id');
+        $this->post($path,$payload(),$a+['Accept'=>'application/json'])->assertCreated()->assertJsonPath('id',$file);
+        $this->assertDatabaseCount('nexora_customer_attachments',1);
+        $this->getJson($root.'/threads/'.$id,$a)->assertJsonCount(1,'attachments')->assertJsonMissingPath('attachments.0.path');
+        $url=$root.'/attachments/'.$file.'/file';
+        $this->get($url,$b+['Accept'=>'application/json'])->assertNotFound();
+        $this->get($url,$a)->assertOk()->assertHeader('Content-Type','application/octet-stream');
+        $this->getJson('/api/v1/sensaciones/studio/customer-attachments/'.$file.'/file')->assertUnauthorized();
+        $user=new Usuario(['rol'=>'superadmin']);$user->id=1;Sanctum::actingAs($user);
+        $this->get('/api/v1/sensaciones/studio/customer-attachments/'.$file.'/file')->assertOk();
+    }
+
     public function test_flag_and_invalid_login(): void {
         $root='/api/v1/sensaciones/customers';
         $this->postJson($root.'/login',['phone'=>'70000003','password'=>'incorrecta'])->assertUnauthorized();
