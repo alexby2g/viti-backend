@@ -1,0 +1,4 @@
+# Creator Hub 8.5 — moderated media pilot
+Separate migration and feature flag NEXORA_COMMUNITY_ASSETS_ENABLED=false (requires NEXORA_COMMUNITY_ENABLED and SENSACIONES_ENABLED).
+Admin-assisted submission only: one file up to 3 MiB per proposal. Attachments are stored privately in nexora/community, not in the official portfolio. Confirm documented permission before uploading. Approval of a proposal and explicit asset visibility are both required. Withdrawal removes catalog visibility; previously issued signed URLs expire after two minutes, and downloaded copies cannot be revoked.
+Run tests in SQLite memory only. No production migration or enablement until storage, abuse controls, deletion/retention and author permission handling are verified. Creator self-service accounts, larger files and author profile management are not part of this pilot.

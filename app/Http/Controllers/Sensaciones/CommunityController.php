@@ -17,9 +17,26 @@ class CommunityController extends Controller
 
     public function index() {
         $this->enabled();
-        return response()->json(DB::table(self::TABLE)->where('status','approved')
+        $page=DB::table(self::TABLE)->where('status','approved')
             ->select('id','author','title','kind','description','reviewed_at')
-            ->orderByDesc('reviewed_at')->orderByDesc('id')->paginate(12));
+            ->orderByDesc('reviewed_at')->orderByDesc('id')->paginate(12);
+        return response()->json($this->withAssets($page,false));
+    }
+
+    private function withAssets($page,bool $admin): array {
+        $enabled=CommunityAssetController::available();
+        if($enabled){
+            $query=DB::table('nexora_community_assets')->whereIn('proposal_id',$page->getCollection()->pluck('id'));
+            if(!$admin)$query->where('visible',true);
+            $assets=$query->get()->keyBy('proposal_id');
+            $page->through(function($row)use($assets){
+                $row->asset=CommunityAssetController::present($assets->get($row->id));
+                return $row;
+            });
+        }
+        $data=$page->toArray();
+        $data['assets_enabled']=$enabled;
+        return $data;
     }
 
     public function submit(Request $request) {
@@ -49,7 +66,7 @@ class CommunityController extends Controller
         $data=$request->validate(['status'=>'nullable|in:pending,approved,rejected']);
         $query=DB::table(self::TABLE);
         if(!empty($data['status']))$query->where('status',$data['status']);
-        return response()->json($query->orderByDesc('id')->paginate(20));
+        return response()->json($this->withAssets($query->orderByDesc('id')->paginate(20),true));
     }
 
     public function review(Request $request, int $id) {
@@ -59,9 +76,15 @@ class CommunityController extends Controller
             'expected_status'=>'required|in:pending,approved,rejected',
         ]);
         abort_unless(DB::table(self::TABLE)->where('id',$id)->exists(),404);
-        $updated=DB::table(self::TABLE)->where('id',$id)->where('status',$data['expected_status'])
-            ->update(['status'=>$data['status'],'reviewed_by'=>$request->user()->getAuthIdentifier(),
-                'reviewed_at'=>now(),'updated_at'=>now()]);
+        $updated=DB::transaction(function()use($request,$id,$data){
+            $changed=DB::table(self::TABLE)->where('id',$id)->where('status',$data['expected_status'])
+                ->update(['status'=>$data['status'],'reviewed_by'=>$request->user()->getAuthIdentifier(),
+                    'reviewed_at'=>now(),'updated_at'=>now()]);
+            if($changed&&$data['status']==='rejected'&&Schema::hasTable('nexora_community_assets')){
+                DB::table('nexora_community_assets')->where('proposal_id',$id)->update(['visible'=>false,'updated_at'=>now()]);
+            }
+            return $changed;
+        });
         abort_unless($updated,409,'La propuesta cambió. Actualiza la lista antes de revisarla.');
         return response()->json(['id'=>$id,'status'=>$data['status']]);
     }

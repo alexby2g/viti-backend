@@ -5,9 +5,11 @@ use App\Http\Controllers\Sensaciones\SettingsController;
 use App\Http\Controllers\Sensaciones\CollectionController;
 use App\Http\Controllers\Sensaciones\DirectUploadController;
 use App\Http\Controllers\Sensaciones\CommunityController;
+use App\Http\Controllers\Sensaciones\CommunityAssetController;
 
 Route::prefix('sensaciones')->group(function () {
     Route::get('sitemap.xml',[\App\Http\Controllers\Sensaciones\SitemapController::class,'index'])->middleware('throttle:60,1');
+    Route::get('community/assets/{id}/file',[CommunityAssetController::class,'file'])->whereNumber('id')->middleware('throttle:120,1');
     Route::get('community',[CommunityController::class,'index'])->middleware('throttle:60,1');
     Route::post('community/proposals',[CommunityController::class,'submit'])->middleware('throttle:3,10');
     Route::get('settings',[SettingsController::class,'show'])->middleware('throttle:60,1');
@@ -16,6 +18,8 @@ Route::prefix('sensaciones')->group(function () {
     Route::get('media/{id}/poster',[MediaController::class,'poster'])->whereNumber('id')->middleware('throttle:120,1');
     Route::get('media/{id}/file', [MediaController::class,'file'])->whereNumber('id')->middleware('throttle:120,1');
     Route::middleware(['auth:sanctum','superadmin','throttle:30,1'])->group(function () {
+        Route::post('studio/community/{id}/asset',[CommunityAssetController::class,'store'])->whereNumber('id');
+        Route::patch('studio/community/assets/{id}',[CommunityAssetController::class,'visibility'])->whereNumber('id');
         Route::get('studio/community',[CommunityController::class,'studio']);
         Route::patch('studio/community/{id}',[CommunityController::class,'review'])->whereNumber('id');
         Route::get('studio/overview',[\App\Http\Controllers\Sensaciones\StudioOverviewController::class,'show']);
