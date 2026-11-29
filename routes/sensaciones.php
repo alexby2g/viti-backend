@@ -14,7 +14,11 @@ use App\Http\Controllers\Sensaciones\CustomerInboxController;
 use App\Http\Controllers\Sensaciones\CustomerAttachmentController;
 use App\Http\Controllers\Sensaciones\CustomerDeliveryController;
 
+use App\Http\Controllers\Sensaciones\CustomerQuoteController;
+
 Route::prefix('sensaciones')->group(function () {
+    Route::get('customers/threads/{id}/quotes',[CustomerQuoteController::class,'customerIndex'])->whereNumber('id')->middleware('throttle:30,1,nexora-quotes-list');
+    Route::patch('customers/threads/{id}/quotes/{quote}',[CustomerQuoteController::class,'decide'])->whereNumber('id')->whereNumber('quote')->middleware('throttle:10,1,nexora-quotes-decide');
     Route::get('customers/availability',[CustomerInboxController::class,'availability'])->middleware('throttle:30,1,nexora-customer-availability');
     Route::post('customers/register',[CustomerInboxController::class,'register'])->middleware('throttle:3,10,nexora-customer-register');
     Route::post('customers/login',[CustomerInboxController::class,'login'])->middleware('throttle:5,1,nexora-customer-login');
@@ -62,6 +66,9 @@ Route::prefix('sensaciones')->group(function () {
         Route::delete('studio/community/creators/{id}/works/{proposalId}',[CreatorProfileController::class,'unlink'])->whereNumber('id')->whereNumber('proposalId');
         Route::get('studio/community',[CommunityController::class,'studio']);
         Route::patch('studio/community/{id}',[CommunityController::class,'review'])->whereNumber('id');
+        Route::get('studio/customer-inbox/{id}/quotes',[CustomerQuoteController::class,'studioIndex'])->whereNumber('id');
+        Route::post('studio/customer-inbox/{id}/quotes',[CustomerQuoteController::class,'issue'])->whereNumber('id');
+        Route::patch('studio/customer-inbox/{id}/quotes/{quote}/withdraw',[CustomerQuoteController::class,'withdraw'])->whereNumber('id')->whereNumber('quote');
         Route::get('studio/customer-notifications',[CustomerInboxController::class,'adminNotifications']);
         Route::get('studio/customers',[CustomerInboxController::class,'customers']);
         Route::patch('studio/customers/{id}',[CustomerInboxController::class,'review'])->whereNumber('id');
