@@ -73,6 +73,9 @@ class ControlCenterController extends Controller
             'configured'=>$storageConfigured,
             'connection_verified'=>false,
             'physical_usage_verified'=>false,
+            'module_enabled'=>(bool)config('sensaciones.enabled'),
+            'schema_ready'=>$studioSchemaReady,
+            'direct_uploads_configured'=>(bool)config('sensaciones.direct_uploads'),
             // Presence indicators only: never return access keys or secret values.
             'configuration'=>[
                 'driver_is_s3'=>$driver==='s3',

@@ -45,6 +45,9 @@ class NexoraControlCenterTest extends TestCase
         $this->assertTrue($storage['configured']);
         $this->assertFalse($storage['connection_verified']);
         $this->assertTrue($storage['direct_uploads_enabled']);
+        $this->assertTrue($storage['module_enabled']);
+        $this->assertTrue($storage['schema_ready']);
+        $this->assertTrue($storage['direct_uploads_configured']);
         $this->assertSame(262144000,$storage['max_video_bytes']);
         $this->assertSame(15728640,$storage['max_photo_bytes']);
         $this->assertTrue($storage['configuration']['driver_is_s3']);
