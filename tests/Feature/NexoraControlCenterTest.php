@@ -2,6 +2,8 @@
 namespace Tests\Feature;
 use App\Http\Controllers\Sensaciones\ControlCenterController;
 use Illuminate\Http\Request;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class NexoraControlCenterTest extends TestCase
