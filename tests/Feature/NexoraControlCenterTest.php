@@ -23,6 +23,9 @@ class NexoraControlCenterTest extends TestCase
         $this->getJson('/api/v1/sensaciones/studio/control-center')->assertUnauthorized();
     }
     public function test_storage_configuration_shows_only_safe_presence_indicators_and_upload_limits(): void {
+        foreach(['sensaciones_media','sensaciones_collections','sensaciones_settings','sensaciones_uploads','sensaciones_import_items'] as $table) {
+            if(!Schema::hasTable($table)) Schema::create($table,fn(Blueprint $t)=>$t->id());
+        }
         config([
             'filesystems.disks.private_uploads.driver'=>'s3',
             'filesystems.disks.private_uploads.bucket'=>'viti-private',

@@ -63,7 +63,11 @@ class ControlCenterController extends Controller
         $driver=$disk['driver']??'unknown';
         $endpoint=trim((string)($disk['endpoint']??''));
         $storageConfigured=$driver==='s3'&&!empty($disk['bucket'])&&!empty($disk['key'])&&!empty($disk['secret'])&&$endpoint!=='';
-        $largeUploadsEnabled=(bool)(config('sensaciones.enabled')&&config('sensaciones.direct_uploads')&&$storageConfigured);
+        $studioSchemaReady=$database;
+        foreach(['sensaciones_media','sensaciones_collections','sensaciones_settings','sensaciones_uploads','sensaciones_import_items'] as $table){
+            if(!$studioSchemaReady||!Schema::hasTable($table)){$studioSchemaReady=false;break;}
+        }
+        $largeUploadsEnabled=(bool)(config('sensaciones.enabled')&&$studioSchemaReady&&config('sensaciones.direct_uploads')&&$storageConfigured);
         $storage=[
             'driver'=>$driver,
             'configured'=>$storageConfigured,
