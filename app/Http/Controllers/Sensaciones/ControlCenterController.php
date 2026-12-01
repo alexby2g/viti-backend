@@ -60,11 +60,33 @@ class ControlCenterController extends Controller
         foreach(['enabled','community_enabled','community_assets_enabled','creator_profiles_enabled',
             'creator_access_enabled','creator_uploads_enabled','creator_cloud_enabled','customer_inbox_enabled','customer_attachments_enabled','customer_deliveries_enabled'] as $flag)$flags[$flag]=(bool)config('sensaciones.'.$flag);
         $disk=config('filesystems.disks.private_uploads',[]);
+        $driver=$disk['driver']??'unknown';
+        $endpoint=trim((string)($disk['endpoint']??''));
+        $storageConfigured=$driver==='s3'&&!empty($disk['bucket'])&&!empty($disk['key'])&&!empty($disk['secret'])&&$endpoint!=='';
+        $largeUploadsEnabled=(bool)(config('sensaciones.enabled')&&config('sensaciones.direct_uploads')&&$storageConfigured);
+        $storage=[
+            'driver'=>$driver,
+            'configured'=>$storageConfigured,
+            'connection_verified'=>false,
+            'physical_usage_verified'=>false,
+            // Presence indicators only: never return access keys or secret values.
+            'configuration'=>[
+                'driver_is_s3'=>$driver==='s3',
+                'access_key_present'=>filled($disk['key']??null),
+                'secret_key_present'=>filled($disk['secret']??null),
+                'endpoint_present'=>$endpoint!=='',
+                'endpoint_host'=>$endpoint!==''?(parse_url($endpoint,PHP_URL_HOST)?:null):null,
+                'region'=>$disk['region']??null,
+                'bucket'=>$disk['bucket']??null,
+            ],
+            'direct_uploads_enabled'=>$largeUploadsEnabled,
+            'max_video_bytes'=>$largeUploadsEnabled?262144000:3145728,
+            'max_photo_bytes'=>$largeUploadsEnabled?15728640:3145728,
+        ];
         return response()->json(['database_available'=>$database,'tables'=>$tables,'flags'=>$flags,
             'counts'=>$counts,'usage'=>$usage,'temporary'=>$temporary,'profiles'=>$profiles,'cloud_usage'=>$cloudUsage,
             'limits'=>['files'=>20,'bytes'=>314572800],
-            'storage'=>['driver'=>$disk['driver']??'unknown','configured'=>($disk['driver']??null)==='s3'&&!empty($disk['bucket'])&&!empty($disk['key'])&&!empty($disk['secret'])&&!empty($disk['endpoint']),
-                'connection_verified'=>false,'physical_usage_verified'=>false]
+            'storage'=>$storage
         ])->header('Cache-Control','private, no-store');
     }
 }
