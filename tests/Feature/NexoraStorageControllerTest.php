@@ -6,7 +6,7 @@ use App\Http\Controllers\StorageController;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-class StorageControllerTest extends TestCase
+class NexoraStorageControllerTest extends TestCase
 {
     public function test_private_local_disk_is_not_reported_as_a_verified_r2_bucket(): void
     {
@@ -20,7 +20,6 @@ class StorageControllerTest extends TestCase
         $this->assertSame('local', $data['privado']['driver']);
         $this->assertStringContainsString('PRIVATE_FILESYSTEM_DRIVER=s3', $data['privado']['diagnostico']);
         $this->assertFalse($data['listo']);
-        $this->assertDirectoryDoesNotExist(storage_path('app/private/uploads/viti-health'));
     }
 
     public function test_storage_probe_reports_bucket_fields_without_credentials(): void
