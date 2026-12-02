@@ -29,6 +29,21 @@ class NexoraMediaDeletionTest extends TestCase
             '2026_11_28_000000_add_sensaciones_video_posters.php',
             '2026_12_02_000001_add_nexora_media_trash_columns.php',
         ] as $file) (require database_path('migrations/'.$file))->up();
+        Schema::dropIfExists('auditoria');
+        Schema::create('auditoria', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('usuario_id')->nullable();
+            $table->unsignedBigInteger('empresa_id')->nullable();
+            $table->unsignedBigInteger('aplicacion_id')->nullable();
+            $table->string('accion',100)->index();
+            $table->string('entidad_tipo',120)->nullable();
+            $table->unsignedBigInteger('entidad_id')->nullable();
+            $table->text('descripcion')->nullable();
+            $table->json('datos')->nullable();
+            $table->string('ip',45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->timestamps();
+        });
         config(['sensaciones.enabled'=>true]);
         Storage::fake('private_uploads');
         $this->withoutMiddleware(ThrottleRequests::class);
@@ -73,6 +88,38 @@ class NexoraMediaDeletionTest extends TestCase
     private function deleteMedia(int $id,array $payload=['current_password'=>'Correct-Account-Password-42'])
     {
         return $this->deleteJson('/api/v1/sensaciones/studio/media/'.$id,$payload);
+    }
+
+    public function test_media_activity_is_recorded_and_only_available_to_superadmins(): void
+    {
+        $id=$this->media();
+        $this->loginAs('administrador');
+        $this->getJson('/api/v1/sensaciones/studio/activity')->assertForbidden();
+
+        $this->loginAs();
+        $this->patchJson('/api/v1/sensaciones/studio/media/'.$id.'/metadata',[
+            'title'=>'Contenido actualizado',
+            'description'=>'Descripción revisada',
+        ])->assertOk();
+        $this->patchJson('/api/v1/sensaciones/studio/media/'.$id,['published'=>true])->assertOk();
+        $this->deleteMedia($id)->assertOk();
+        $this->postJson('/api/v1/sensaciones/studio/trash/'.$id.'/restore')->assertOk();
+
+        foreach([
+            'nexora_media_updated',
+            'nexora_media_published',
+            'nexora_media_trashed',
+            'nexora_media_restored',
+        ] as $action){
+            $this->assertDatabaseHas('auditoria',['accion'=>$action,'usuario_id'=>9]);
+        }
+
+        $this->getJson('/api/v1/sensaciones/studio/activity')
+            ->assertOk()
+            ->assertJsonFragment(['action'=>'nexora_media_restored','actor_id'=>9,'actor_name'=>'Usuario #9'])
+            ->assertJsonFragment(['action'=>'nexora_media_updated'])
+            ->assertJsonFragment(['action'=>'nexora_media_published'])
+            ->assertJsonFragment(['action'=>'nexora_media_trashed']);
     }
 
     public function test_delete_requires_authenticated_superadmin_and_current_password(): void

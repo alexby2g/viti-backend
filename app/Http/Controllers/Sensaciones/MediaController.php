@@ -51,8 +51,19 @@ class MediaController extends Controller
     public function edit(Request $request,int $id) {
         $this->enabled();
         $data=$request->validate(['title'=>'required|string|max:150','description'=>'nullable|string|max:2000']);
-        abort_unless(DB::table('sensaciones_media')->where('id',$id)->whereNull('deleted_at')->exists(),404);
-        DB::table('sensaciones_media')->where('id',$id)->update(['title'=>$data['title'],'description'=>$data['description']??null,'updated_at'=>now()]);
+        $before=DB::table('sensaciones_media')->where('id',$id)->whereNull('deleted_at')->first();
+        abort_unless($before,404);
+        $description=$data['description']??null;
+        $changed=[];
+        if((string)$before->title!==$data['title'])$changed[]='title';
+        if((string)($before->description??'')!==(string)($description??''))$changed[]='description';
+        DB::table('sensaciones_media')->where('id',$id)->update(['title'=>$data['title'],'description'=>$description,'updated_at'=>now()]);
+        if($changed){
+            app(\App\Services\Sensaciones\StudioActivityService::class)->record(
+                $request,'nexora_media_updated','Se modificó «'.$data['title'].'».',
+                ['media_id'=>$id,'title'=>$data['title'],'kind'=>$before->kind,'changed_fields'=>$changed]
+            );
+        }
         return response()->json($this->item(DB::table('sensaciones_media')->find($id)));
     }
 
@@ -85,19 +96,32 @@ class MediaController extends Controller
             try { $disk->delete($path); } catch (\Throwable $cleanup) { report($cleanup); }
             throw $e;
         }
+        app(\App\Services\Sensaciones\StudioActivityService::class)->record(
+            $request,'nexora_media_created','Se subió «'.$data['title'].'» como borrador.',
+            ['media_id'=>$id,'title'=>$data['title'],'kind'=>str_starts_with($mime,'image/')?'photo':'video']
+        );
         return response()->json($this->item(DB::table('sensaciones_media')->find($id)), 201);
     }
 
     public function publish(Request $request, int $id) {
         $this->enabled();
         $data = $request->validate(['published'=>'required|boolean']);
-        abort_unless(DB::table('sensaciones_media')->where('id',$id)->whereNull('deleted_at')->exists(),404);
+        $before=DB::table('sensaciones_media')->where('id',$id)->whereNull('deleted_at')->first();
+        abort_unless($before,404);
         if (!$data['published']) {
             $row=DB::table('sensaciones_settings')->find(1);
             $settings=$row?(json_decode($row->settings,true)?:[]):[];
             abort_if(!empty($settings['watermark']) && (int)($settings['logo_id']??0)===$id,409,'Desactiva la marca de agua o selecciona otro logotipo antes de retirar este archivo.');
         }
         DB::table('sensaciones_media')->where('id',$id)->update(['published'=>$data['published'],'updated_at'=>now()]);
+        if((bool)$before->published!==(bool)$data['published']){
+            $action=$data['published']?'nexora_media_published':'nexora_media_unpublished';
+            $verb=$data['published']?'publicó':'retiró';
+            app(\App\Services\Sensaciones\StudioActivityService::class)->record(
+                $request,$action,'Se '.$verb.' «'.$before->title.'».',
+                ['media_id'=>$id,'title'=>$before->title,'kind'=>$before->kind]
+            );
+        }
         return response()->json($this->item(DB::table('sensaciones_media')->find($id)));
     }
 
@@ -163,7 +187,7 @@ class MediaController extends Controller
                 'deleted_by'=>$user->id,
                 'updated_at'=>$now,
             ]);
-            return ['kind'=>$row->kind,'published'=>(bool)$row->published,'deleted_by'=>(int)$user->id];
+            return ['kind'=>$row->kind,'title'=>$row->title,'published'=>(bool)$row->published,'deleted_by'=>(int)$user->id];
         });
 
         $this->auditDeletion($request,'nexora_media_trashed',$id,$trashed);
@@ -225,7 +249,7 @@ class MediaController extends Controller
                 $updates['poster_mime']=null;
             }
             DB::table('sensaciones_media')->where('id',$id)->update($updates);
-            return ['kind'=>$row->kind,'published'=>(bool)$row->published,'deleted_by'=>$row->deleted_by];
+            return ['kind'=>$row->kind,'title'=>$row->title,'published'=>(bool)$row->published,'deleted_by'=>$row->deleted_by];
         });
 
         $this->auditDeletion($request,'nexora_media_restored',$id,$restored);
@@ -281,6 +305,10 @@ class MediaController extends Controller
         if($old && str_starts_with($old,'sensaciones/posters/')){
             try{$disk->delete($old);}catch(\Throwable $cleanup){report($cleanup);}
         }
+        app(\App\Services\Sensaciones\StudioActivityService::class)->record(
+            $request,'nexora_media_poster_updated','Se modificó la portada del video «'.$row->title.'».',
+            ['media_id'=>$id,'title'=>$row->title,'kind'=>'video']
+        );
         return response()->json($this->item(DB::table('sensaciones_media')->find($id)));
     }
 
