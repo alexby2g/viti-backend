@@ -172,7 +172,7 @@ class NexoraMediaDeletionTest extends TestCase
         $this->getJson('/api/v1/sensaciones/studio/trash')
             ->assertOk()
             ->assertJsonPath('data.0.id',$id)
-            ->assertJsonStructure(['data'=>[['deleted_at','expires_at','deleted_by']]]);
+            ->assertJsonStructure(['data'=>[['deleted_at','expires_at','deleted_by','deleted_by_name']]]);
         $this->postJson('/api/v1/sensaciones/studio/trash/'.$id.'/restore')
             ->assertOk()
             ->assertJsonPath('id',$id);
