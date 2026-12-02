@@ -14,6 +14,7 @@ use App\Http\Controllers\Sensaciones\CustomerInboxController;
 use App\Http\Controllers\Sensaciones\CustomerAttachmentController;
 use App\Http\Controllers\Sensaciones\CustomerDeliveryController;
 use App\Http\Controllers\Sensaciones\StudioActivityController;
+use App\Http\Controllers\Sensaciones\StudioSecurityController;
 
 Route::prefix('sensaciones')->group(function () {
     Route::get('customers/availability',[CustomerInboxController::class,'availability'])->middleware('throttle:30,1,nexora-customer-availability');
@@ -86,6 +87,11 @@ Route::prefix('sensaciones')->group(function () {
         Route::post('studio/uploads',[DirectUploadController::class,'begin'])->middleware('throttle:6,1,nexora-studio-upload');
         Route::post('studio/uploads/{id}/finish',[DirectUploadController::class,'finish'])->whereUuid('id');
         Route::post('studio/media/{id}/poster',[MediaController::class,'savePoster'])->whereNumber('id');
+        Route::get('studio/security',[StudioSecurityController::class,'overview']);
+        Route::get('studio/security/sessions',[StudioSecurityController::class,'sessions']);
+        Route::delete('studio/security/sessions/{tokenId}',[StudioSecurityController::class,'revokeSession'])->whereNumber('tokenId')->middleware('throttle:5,1,nexora-security-revoke');
+        Route::post('studio/security/users/{userId}/sessions/revoke',[StudioSecurityController::class,'revokeUserSessions'])->whereNumber('userId')->middleware('throttle:5,1,nexora-security-revoke');
+        Route::get('studio/security/export',[StudioSecurityController::class,'export'])->middleware('throttle:5,1,nexora-security-export');
         Route::get('studio/activity',[StudioActivityController::class,'index']);
         Route::get('studio/trash',[MediaController::class,'trash']);
         Route::post('studio/trash/{id}/restore',[MediaController::class,'restore'])->whereNumber('id')->middleware('throttle:10,1,nexora-media-restore');
