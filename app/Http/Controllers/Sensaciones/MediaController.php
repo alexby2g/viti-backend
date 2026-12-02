@@ -104,15 +104,15 @@ class MediaController extends Controller
         if(!Schema::hasTable('auditoria')) return;
         try {
             Audit::log($request,$action,null,'Operación de eliminación de contenido audiovisual.',['media_id'=>$id]+$details);
-        } catch(\\Throwable $e) {
+        } catch(\Throwable $e) {
             report($e);
         }
     }
 
     private function managedPath(string $path,string $prefix): bool {
         return str_starts_with($path,$prefix)
-            && !str_contains($path,'\\\\')
-            && !preg_match('#(^|/)\\.\\.?(/|$)#',$path);
+            && !str_contains($path,chr(92))
+            && !in_array('..',explode('/',$path),true);
     }
 
     private function ensureMediaIsUnreferenced(int $id): void {
