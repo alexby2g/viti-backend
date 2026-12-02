@@ -72,6 +72,16 @@ class NexoraPostgresSchemaTest extends TestCase
             foreach($tables as $table)$this->assertFalse(Schema::hasTable($table),$table);
             $this->assertDatabaseHas('viti_ci_existing_record',['id'=>1,'label'=>'preserve-me']);
             // This fixture exists only in the disposable CI database.
+            Schema::create('usuarios',function(Blueprint $table){$table->id();$table->string('usuario');});
+            DB::table('usuarios')->insert(['id'=>1,'usuario'=>'keep-admin']);
+            $factorMigration=require database_path('migrations/2026_12_02_000002_create_admin_two_factor.php');
+            $factorMigration->up();
+            $this->assertTrue(Schema::hasTable('nexora_admin_two_factor'));
+            $this->assertDatabaseHas('usuarios',['id'=>1,'usuario'=>'keep-admin']);
+            $factorMigration->down();
+            $this->assertFalse(Schema::hasTable('nexora_admin_two_factor'));
+            $this->assertDatabaseHas('usuarios',['id'=>1,'usuario'=>'keep-admin']);
+            Schema::drop('usuarios');
             Schema::drop('viti_ci_existing_record');
         });
     }
