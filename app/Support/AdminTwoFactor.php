@@ -13,8 +13,12 @@ final class AdminTwoFactor
 
     public static function isEnabled(Usuario $user): bool
     {
-        return $user->isSuperAdmin() && Schema::hasTable(self::TABLE)
-            && DB::table(self::TABLE)->where('user_id', $user->id)->whereNotNull('enabled_at')->exists();
+        if (!$user->isSuperAdmin()) return false;
+        if (!Schema::hasTable(self::TABLE)) {
+            abort_if(config('nexora_security.two_factor_enrollment'), 503, 'El almacenamiento de autenticación de dos factores no está disponible.');
+            return false;
+        }
+        return DB::table(self::TABLE)->where('user_id', $user->id)->whereNotNull('enabled_at')->exists();
     }
 
     public static function start(Usuario $user): string
