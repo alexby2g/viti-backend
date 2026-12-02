@@ -73,6 +73,10 @@ class DirectUploadController extends Controller {
                     'kind'=>str_starts_with($row->mime,'image/')?'photo':'video',
                     'mime'=>$row->mime,'path'=>$target,'published'=>false,'created_at'=>now(),'updated_at'=>now()]);
                 DB::table('sensaciones_uploads')->where('id',$id)->update(['media_id'=>$media,'updated_at'=>now()]);
+                app(\\App\\Services\\Sensaciones\\StudioActivityService::class)->record(
+                    $request,'nexora_media_created','Se subió «'.$row->title.'» como borrador.',
+                    ['media_id'=>$media,'title'=>$row->title,'kind'=>str_starts_with($row->mime,'image/')?'photo':'video','upload_mode'=>'direct']
+                );
             } catch(\Throwable $e) {
                 try{$disk->delete($target);}catch(\Throwable $cleanup){report($cleanup);}
                 throw $e;
