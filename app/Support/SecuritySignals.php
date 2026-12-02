@@ -13,7 +13,7 @@ class SecuritySignals
         'usuario_permisos_actualizados', 'usuario_negocio_actualizado',
         'usuario_negocio_desactivado', 'sesion_admin_revocada',
         'sesiones_usuario_revocadas', 'nexora_web_sessions_revoked',
-        'nexora_admin_password_changed',
+        'nexora_admin_password_changed', 'nexora_admin_reauth_failed',
     ];
 
     // These signals supplement existing authentication, never replace it.
