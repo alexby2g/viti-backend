@@ -59,7 +59,7 @@ class MediaController extends Controller
         if((string)($before->description??'')!==(string)($description??''))$changed[]='description';
         DB::table('sensaciones_media')->where('id',$id)->update(['title'=>$data['title'],'description'=>$description,'updated_at'=>now()]);
         if($changed){
-            app(\\App\\Services\\Sensaciones\\StudioActivityService::class)->record(
+            app(\App\Services\Sensaciones\StudioActivityService::class)->record(
                 $request,'nexora_media_updated','Se modificó «'.$data['title'].'».',
                 ['media_id'=>$id,'title'=>$data['title'],'kind'=>$before->kind,'changed_fields'=>$changed]
             );
@@ -96,7 +96,7 @@ class MediaController extends Controller
             try { $disk->delete($path); } catch (\Throwable $cleanup) { report($cleanup); }
             throw $e;
         }
-        app(\\App\\Services\\Sensaciones\\StudioActivityService::class)->record(
+        app(\App\Services\Sensaciones\StudioActivityService::class)->record(
             $request,'nexora_media_created','Se subió «'.$data['title'].'» como borrador.',
             ['media_id'=>$id,'title'=>$data['title'],'kind'=>str_starts_with($mime,'image/')?'photo':'video']
         );
@@ -117,7 +117,7 @@ class MediaController extends Controller
         if((bool)$before->published!==(bool)$data['published']){
             $action=$data['published']?'nexora_media_published':'nexora_media_unpublished';
             $verb=$data['published']?'publicó':'retiró';
-            app(\\App\\Services\\Sensaciones\\StudioActivityService::class)->record(
+            app(\App\Services\Sensaciones\StudioActivityService::class)->record(
                 $request,$action,'Se '.$verb.' «'.$before->title.'».',
                 ['media_id'=>$id,'title'=>$before->title,'kind'=>$before->kind]
             );
@@ -305,7 +305,7 @@ class MediaController extends Controller
         if($old && str_starts_with($old,'sensaciones/posters/')){
             try{$disk->delete($old);}catch(\Throwable $cleanup){report($cleanup);}
         }
-        app(\\App\\Services\\Sensaciones\\StudioActivityService::class)->record(
+        app(\App\Services\Sensaciones\StudioActivityService::class)->record(
             $request,'nexora_media_poster_updated','Se modificó la portada del video «'.$row->title.'».',
             ['media_id'=>$id,'title'=>$row->title,'kind'=>'video']
         );
