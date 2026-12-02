@@ -55,8 +55,15 @@ class CollectionController extends Controller {
         if($bad) throw ValidationException::withMessages(['media_ids'=>'Revisa el tipo, portada y publicación de los archivos. Para comparar, selecciona exactamente dos fotos.']);
         $values=['kind'=>$data['kind'],'title'=>$data['title'],'description'=>$data['description']??null,
           'media_ids'=>json_encode($ids,JSON_THROW_ON_ERROR),'cover_id'=>$data['cover_id']??null,'published'=>$data['published'],'updated_at'=>now()];
-        if($id!==null){abort_unless(DB::table('sensaciones_collections')->where('id',$id)->exists(),404);DB::table('sensaciones_collections')->where('id',$id)->update($values);}
+        $existing=$id!==null?DB::table('sensaciones_collections')->find($id):null;
+        if($id!==null){abort_unless($existing,404);DB::table('sensaciones_collections')->where('id',$id)->update($values);}
         else {$id=DB::table('sensaciones_collections')->insertGetId($values+['created_at'=>now()]);}
+        $action=$existing?'nexora_collection_updated':'nexora_collection_created';
+        $verb=$existing?'modificó':'creó';
+        app(\App\Services\Sensaciones\StudioActivityService::class)->record(
+            $request,$action,'Se '.$verb.' el álbum o proyecto «'.$data['title'].'».',
+            ['collection_id'=>$id,'title'=>$data['title'],'kind'=>$data['kind'],'published'=>(bool)$data['published'],'media_count'=>count($ids)]
+        );
         return response()->json($this->present(DB::table('sensaciones_collections')->find($id),true));
     }
 }
