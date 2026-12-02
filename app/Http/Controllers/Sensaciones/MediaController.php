@@ -174,9 +174,11 @@ class MediaController extends Controller
         ]);
     }
 
-    public function trash(Request $request) {
+    public function trash(Request $request,MediaTrashService $trashService) {
         $this->enabled();
         abort_unless(Schema::hasColumn('sensaciones_media','deleted_at'),503,'La papelera todavía no está disponible.');
+        // Respaldo oportunista: Render Free puede suspender el contenedor y retrasar el scheduler.
+        $trashService->purgeExpired();
         $filters=$request->validate(['q'=>'nullable|string|max:100','kind'=>'nullable|in:photo,video']);
         $query=DB::table('sensaciones_media as media')->whereNotNull('media.deleted_at');
         if(Schema::hasTable('usuarios')) {
