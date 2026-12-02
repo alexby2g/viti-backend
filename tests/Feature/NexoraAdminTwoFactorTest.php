@@ -57,6 +57,20 @@ class NexoraAdminTwoFactorTest extends TestCase
         $this->assertFalse(AdminTwoFactor::isEnabled($admin));
     }
 
+    public function test_web_login_requires_factor_before_authentication(): void
+    {
+        config(['app.admin_secret'=>'qa-admin-only','sanctum.stateful'=>['localhost']]);
+        $admin=$this->admin();
+        $secret=AdminTwoFactor::start($admin);
+        $codes=AdminTwoFactor::confirm($admin,AdminTotp::code($secret,intdiv(now()->timestamp,30)));
+        $payload=['acceso'=>$admin->usuario,'password'=>'Testing-only-password-42','codigo_secreto'=>'qa-admin-only'];
+        $this->withHeader('Origin','http://localhost')->postJson('/api/v1/auth/login',$payload)
+            ->assertStatus(428)->assertJsonPath('requires_two_factor',true);
+        $this->assertGuest('web');
+        $this->postJson('/api/v1/auth/login',$payload+['two_factor_code'=>$codes[0]])->assertOk();
+        $this->assertAuthenticatedAs($admin,'web');
+    }
+
     public function test_native_login_requires_factor_for_enrolled_account_and_never_issues_token_without_it(): void
     {
         config(['app.admin_secret'=>'qa-admin-only']);
