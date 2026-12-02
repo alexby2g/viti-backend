@@ -152,6 +152,11 @@ class MediaController extends Controller
             abort_unless($row,404);
             abort_if(!empty($row->deleted_at),409,'Este contenido ya se encuentra en la papelera.');
             $this->ensureMediaIsUnreferenced($id);
+            $mediaPath=(string)$row->path;
+            abort_unless($this->managedPath($mediaPath,'sensaciones/media/') || $this->managedPath($mediaPath,'sensaciones/imports/'),
+                409,'La ubicación de este contenido no pertenece al almacenamiento audiovisual administrado. No se movió nada.');
+            if(!empty($row->poster_path)) abort_unless($this->managedPath((string)$row->poster_path,'sensaciones/posters/'),
+                409,'La ubicación de la portada no es válida. No se movió nada.');
             $now=now();
             DB::table('sensaciones_media')->where('id',$id)->update([
                 'deleted_at'=>$now,
@@ -169,9 +174,10 @@ class MediaController extends Controller
         ]);
     }
 
-    public function trash(Request $request) {
+    public function trash(Request $request,MediaTrashService $trashService) {
         $this->enabled();
         abort_unless(Schema::hasColumn('sensaciones_media','deleted_at'),503,'La papelera todavía no está disponible.');
+        $trashService->purgeExpired();
         $filters=$request->validate(['q'=>'nullable|string|max:100','kind'=>'nullable|in:photo,video']);
         $query=DB::table('sensaciones_media')->whereNotNull('deleted_at');
         if(!empty($filters['q'])) $query->whereRaw('LOWER(title) LIKE ?', ['%'.mb_strtolower($filters['q']).'%']);
@@ -250,7 +256,7 @@ class MediaController extends Controller
         abort_unless($path,503,'No se pudo guardar la portada.');
         try {
             $old=DB::transaction(function()use($id,$path,$mime){
-                $current=DB::table('sensaciones_media')->where('kind','video')->lockForUpdate()->find($id);
+                $current=DB::table('sensaciones_media')->where('kind','video')->whereNull('deleted_at')->lockForUpdate()->find($id);
                 abort_unless($current,404);
                 DB::table('sensaciones_media')->where('id',$id)->update(['poster_path'=>$path,'poster_mime'=>$mime,'updated_at'=>now()]);
                 return $current->poster_path;
