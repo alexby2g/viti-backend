@@ -182,6 +182,67 @@ class NexoraSecurityCenterTest extends TestCase
         $this->assertFalse($details['password_changed']);
     }
 
+    public function test_security_notifications_are_private_and_do_not_return_device_fingerprints(): void
+    {
+        $admin = $this->user('notification_admin', 'superadmin');
+        $other = $this->user('notification_regular', 'administrador');
+        $request = \Illuminate\Http\Request::create('/login', 'POST', [], [], [], ['REMOTE_ADDR'=>'203.0.113.77']);
+        $request->setUserResolver(fn () => $admin);
+        \App\Support\SecuritySignals::login($request, $admin, 'web', 'browser-one');
+        \App\Support\SecuritySignals::login($request, $admin, 'web', 'browser-one');
+        \App\Support\SecuritySignals::login($request, $admin, 'web', 'browser-two');
+        $this->assertSame(1, DB::table('auditoria')->where('accion','nexora_device_first_seen')->count());
+        $this->assertSame(1, DB::table('auditoria')->where('accion','nexora_device_new')->count());
+
+        Sanctum::actingAs($other);
+        $this->getJson('/api/v1/sensaciones/studio/security/notifications')->assertForbidden();
+        $this->getJson('/api/v1/sensaciones/studio/security/web-sessions')->assertForbidden();
+        Sanctum::actingAs($admin);
+        $response = $this->getJson('/api/v1/sensaciones/studio/security/notifications')->assertOk()
+            ->assertJsonFragment(['action'=>'nexora_device_new','target'=>$admin->usuario]);
+        $this->assertStringNotContainsString('device_fingerprint', $response->getContent());
+        $this->assertStringNotContainsString('browser-two', $response->getContent());
+    }
+
+    public function test_repeated_failures_create_a_persistent_warning_without_duplicate_on_next_attempt(): void
+    {
+        $admin = $this->user('notification_failures', 'superadmin');
+        $request = \Illuminate\Http\Request::create('/login','POST',[],[],[],['REMOTE_ADDR'=>'203.0.113.78']);
+        for ($i=0; $i<6; $i++) {
+            DB::table('auditoria')->insert(['accion'=>'inicio_sesion_fallido','ip'=>'203.0.113.78','created_at'=>now(),'updated_at'=>now()]);
+            \App\Support\SecuritySignals::failedLogin($request);
+        }
+        $this->assertSame(1, DB::table('auditoria')->where('accion','nexora_repeated_login_failures')->count());
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/sensaciones/studio/security/notifications')->assertOk()
+            ->assertJsonFragment(['action'=>'nexora_repeated_login_failures','severity'=>'warning']);
+    }
+
+    public function test_web_session_revocation_requires_database_driver_and_both_credentials(): void
+    {
+        $admin = $this->user('web_security_admin', 'superadmin');
+        $target = $this->user('web_security_target', 'administrador');
+        Sanctum::actingAs($admin);
+        config(['session.driver'=>'array']);
+        $this->getJson('/api/v1/sensaciones/studio/security/web-sessions')->assertOk()->assertJsonPath('available',false);
+        $this->postJson('/api/v1/sensaciones/studio/security/web-sessions/'.$target->id.'/revoke',[])->assertStatus(409);
+
+        config(['session.driver'=>'database','session.connection'=>null,'session.table'=>'sessions','app.admin_secret'=>'test-only-admin-code']);
+        DB::table('sessions')->insert([
+            ['id'=>'test-target-web-session','user_id'=>$target->id,'payload'=>'test','last_activity'=>now()->timestamp],
+            ['id'=>'test-unrelated-web-session','user_id'=>$admin->id,'payload'=>'test','last_activity'=>now()->timestamp],
+        ]);
+        $response = $this->getJson('/api/v1/sensaciones/studio/security/web-sessions')->assertOk()->assertJsonPath('available',true);
+        $response->assertJsonFragment(['user_id'=>$target->id,'total'=>1]);
+        $this->assertStringNotContainsString('test-target-web-session',$response->getContent());
+        $url='/api/v1/sensaciones/studio/security/web-sessions/'.$target->id.'/revoke';
+        $this->postJson($url,['current_password'=>'Strong-Security-Password-42','codigo_secreto'=>'wrong'])->assertUnprocessable();
+        $this->assertDatabaseHas('sessions',['id'=>'test-target-web-session']);
+        $this->postJson($url,['current_password'=>'Strong-Security-Password-42','codigo_secreto'=>'test-only-admin-code'])->assertOk()->assertJsonPath('revoked',1);
+        $this->assertDatabaseMissing('sessions',['id'=>'test-target-web-session']);
+        $this->assertDatabaseHas('sessions',['id'=>'test-unrelated-web-session']);
+    }
+
     private function user(string $username, string $role): Usuario
     {
         return Usuario::create([

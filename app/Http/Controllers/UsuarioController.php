@@ -78,6 +78,9 @@ class UsuarioController extends Controller
                 'password_changed' => $passwordChanged,
             ]
         );
+        if ($passwordChanged && $updated->isPlatformAdmin()) {
+            Audit::log($request, 'nexora_admin_password_changed', $updated, 'Se actualizó la contraseña de una cuenta administrativa.');
+        }
         return response()->json(['data'=>$updated]);
     }
 

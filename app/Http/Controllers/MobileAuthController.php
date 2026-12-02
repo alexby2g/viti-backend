@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Usuario;
 use App\Support\Audit;
+use App\Support\SecuritySignals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -88,6 +89,7 @@ class MobileAuthController extends Controller
             'device_name' => Str::limit(trim($data['device_name']), 80, ''),
             'device_hash' => hash('sha256', $deviceId),
         ]);
+        SecuritySignals::login($request, $usuario, 'native', $deviceId);
 
         return response()->json([
             'token' => $token,
@@ -136,5 +138,6 @@ class MobileAuthController extends Controller
             'motivo' => $reason,
             'identificador_hash' => hash('sha256', Str::lower(trim($access))),
         ]);
+        SecuritySignals::failedLogin($request);
     }
 }
