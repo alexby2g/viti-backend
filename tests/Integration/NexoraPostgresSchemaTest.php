@@ -38,6 +38,28 @@ class NexoraPostgresSchemaTest extends TestCase
             DB::table('viti_ci_existing_record')->insert(['id'=>1,'label'=>'preserve-me']);
             $migrations=array_map(fn($file)=>require $file,$files);
             foreach($migrations as $migration)$migration->up();
+            Schema::create('sensaciones_media',function(Blueprint $table){
+                $table->id();
+                $table->unsignedBigInteger('usuario_id');
+                $table->string('title',150);
+                $table->text('description')->nullable();
+                $table->string('kind',16);
+                $table->string('path');
+                $table->string('mime',100);
+                $table->boolean('published')->default(false);
+                $table->timestamps();
+            });
+            DB::table('sensaciones_media')->insert(['id'=>1,'usuario_id'=>1,'title'=>'Keep media','kind'=>'photo','path'=>'sensaciones/media/keep.jpg','mime'=>'image/jpeg','published'=>false,'created_at'=>now(),'updated_at'=>now()]);
+            $trashMigration=require database_path('migrations/2026_12_02_000001_add_nexora_media_trash_columns.php');
+            $trashMigration->up();
+            $this->assertTrue(Schema::hasColumn('sensaciones_media','deleted_at'));
+            $this->assertTrue(Schema::hasColumn('sensaciones_media','deleted_by'));
+            $this->assertDatabaseHas('sensaciones_media',['id'=>1,'title'=>'Keep media','deleted_at'=>null]);
+            $trashMigration->down();
+            $this->assertFalse(Schema::hasColumn('sensaciones_media','deleted_at'));
+            $this->assertDatabaseHas('sensaciones_media',['id'=>1,'title'=>'Keep media']);
+            Schema::drop('sensaciones_media');
+
             foreach($tables as $table)$this->assertTrue(Schema::hasTable($table),$table);
             $now=now();
             $id=DB::table('nexora_community_proposals')->insertGetId([
