@@ -53,6 +53,14 @@ class NexoraSecurityCenterTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        DB::table('auditoria')->insert([
+            'usuario_id' => $admin->id,
+            'accion' => 'usuario_permisos_actualizados',
+            'descripcion' => 'Se modificó el rol o el estado de una cuenta.',
+            'ip' => '203.0.113.25',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $response = $this->getJson('/api/v1/sensaciones/studio/security')->assertOk();
         $response->assertJsonPath('summary.failed_logins_24h', 5)
@@ -60,6 +68,7 @@ class NexoraSecurityCenterTest extends TestCase
             ->assertJsonPath('summary.suspicious_ips_15m', 1)
             ->assertJsonPath('alerts.0.ip', '203.0.113.25')
             ->assertJsonPath('alerts.0.attempts', 5)
+            ->assertJsonPath('admin_alerts.0.action', 'usuario_permisos_actualizados')
             ->assertJsonPath('recent_failures.0.reason', 'Credenciales incorrectas');
         $this->assertStringNotContainsString(hash('sha256', 'cuenta'), $response->getContent());
     }
