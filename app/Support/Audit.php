@@ -14,6 +14,8 @@ class Audit
         'password',
         'password_confirmation',
         'current_password',
+        'codigo_secreto',
+        'browser_id',
         'new_password',
         'old_password',
         'password_actual',
