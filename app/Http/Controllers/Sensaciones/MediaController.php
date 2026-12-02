@@ -174,10 +174,9 @@ class MediaController extends Controller
         ]);
     }
 
-    public function trash(Request $request,MediaTrashService $trashService) {
+    public function trash(Request $request) {
         $this->enabled();
         abort_unless(Schema::hasColumn('sensaciones_media','deleted_at'),503,'La papelera todavía no está disponible.');
-        $trashService->purgeExpired();
         $filters=$request->validate(['q'=>'nullable|string|max:100','kind'=>'nullable|in:photo,video']);
         $query=DB::table('sensaciones_media')->whereNotNull('deleted_at');
         if(!empty($filters['q'])) $query->whereRaw('LOWER(title) LIKE ?', ['%'.mb_strtolower($filters['q']).'%']);
@@ -207,11 +206,12 @@ class MediaController extends Controller
             );
             $disk=Storage::disk('private_uploads');
             abort_unless($disk->exists($path),409,'No se puede restaurar: el archivo original no está disponible.');
-            DB::table('sensaciones_media')->where('id',$id)->update([
-                'deleted_at'=>null,
-                'deleted_by'=>null,
-                'updated_at'=>now(),
-            ]);
+            $updates=['deleted_at'=>null,'deleted_by'=>null,'updated_at'=>now()];
+            if(!empty($row->poster_path) && !$disk->exists($row->poster_path)) {
+                $updates['poster_path']=null;
+                $updates['poster_mime']=null;
+            }
+            DB::table('sensaciones_media')->where('id',$id)->update($updates);
             return ['kind'=>$row->kind,'published'=>(bool)$row->published,'deleted_by'=>$row->deleted_by];
         });
 
