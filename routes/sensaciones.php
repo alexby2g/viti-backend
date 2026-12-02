@@ -88,5 +88,6 @@ Route::prefix('sensaciones')->group(function () {
         Route::get('studio/media', [MediaController::class,'studio']);
         Route::post('studio/media', [MediaController::class,'store']);
         Route::patch('studio/media/{id}', [MediaController::class,'publish'])->whereNumber('id');
+        Route::delete('studio/media/{id}', [MediaController::class,'destroy'])->whereNumber('id')->middleware('throttle:5,1,nexora-media-delete');
     });
 });
