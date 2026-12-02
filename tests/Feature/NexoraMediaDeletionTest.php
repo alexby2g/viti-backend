@@ -30,7 +30,7 @@ class NexoraMediaDeletionTest extends TestCase
             '2026_12_02_000001_add_nexora_media_trash_columns.php',
         ] as $file) (require database_path('migrations/'.$file))->up();
         Schema::dropIfExists('auditoria');
-        Schema::create('auditoria', function (\\Illuminate\\Database\\Schema\\Blueprint $table): void {
+        Schema::create('auditoria', function (\Illuminate\Database\Schema\Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('usuario_id')->nullable();
             $table->unsignedBigInteger('empresa_id')->nullable();
