@@ -24,7 +24,8 @@ if [ "${SENSACIONES_PREPARE_SCHEMA:-false}" = "true" ]; then
     --path=database/migrations/2026_11_27_230001_create_sensaciones_collections.php \
     --path=database/migrations/2026_11_27_230002_create_sensaciones_settings.php \
     --path=database/migrations/2026_11_27_230003_create_sensaciones_import_items.php \
-    --path=database/migrations/2026_11_28_000000_add_sensaciones_video_posters.php; then
+    --path=database/migrations/2026_11_28_000000_add_sensaciones_video_posters.php \
+    --path=database/migrations/2026_12_02_000001_add_nexora_media_trash_columns.php; then
     echo "Sensaciones: migraciones específicas completadas."
   else
     echo "Sensaciones: migraciones fallidas; se desactiva el módulo para preservar el servicio existente." >&2
@@ -39,5 +40,10 @@ fi
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
+
+# Ejecuta el scheduler de Laravel dentro del servicio para procesar vencimientos de Nexora.
+if [ "${APP_ENV:-production}" = "production" ] && [ "${RUN_LARAVEL_SCHEDULER:-true}" = "true" ]; then
+  php artisan schedule:work --no-interaction >/dev/null 2>&1 &
+fi
 
 exec "$@"

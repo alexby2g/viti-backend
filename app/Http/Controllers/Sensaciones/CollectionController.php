@@ -10,7 +10,7 @@ class CollectionController extends Controller {
     private function enabled(): void { abort_unless(config('sensaciones.enabled'),404); }
     private function present($row, bool $admin = false): array {
         $ids = json_decode($row->media_ids, true) ?: [];
-        $query = DB::table('sensaciones_media')->whereIn('id', $ids);
+        $query = DB::table('sensaciones_media')->whereIn('id', $ids)->whereNull('deleted_at');
         if (!$admin) $query->where('published',true);
         $media = $query->get()->keyBy('id');
         $items = collect($ids)->map(fn($id) => $media->get($id))->filter()->map(fn($m)=>[
@@ -46,8 +46,9 @@ class CollectionController extends Controller {
             'cover_id'=>'nullable|integer','published'=>'required|boolean',
         ]);
         $ids=array_map('intval',$data['media_ids']);
-        $rows=DB::table('sensaciones_media')->whereIn('id',$ids)->get()->keyBy('id');
-        $bad=($data['kind']!=='project' && $rows->contains(fn($m)=>$m->kind!=='photo'))
+        $rows=DB::table('sensaciones_media')->whereIn('id',$ids)->whereNull('deleted_at')->get()->keyBy('id');
+        $bad=$rows->count()!==count($ids)
+          || ($data['kind']!=='project' && $rows->contains(fn($m)=>$m->kind!=='photo'))
           || ($data['kind']==='comparison' && count($ids)!==2)
           || (!empty($data['cover_id']) && (!in_array((int)$data['cover_id'],$ids,true) || $rows->get($data['cover_id'])?->kind!=='photo'))
           || ($data['published'] && $rows->contains(fn($m)=>!$m->published));

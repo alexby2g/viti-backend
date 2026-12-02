@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use App\Support\Audit;
+use App\Services\Sensaciones\MediaTrashService;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -31,7 +32,7 @@ class MediaController extends Controller
     public function index(?Request $request=null) {
         $this->enabled();
         $filters=($request ?? request())->validate(['q'=>'nullable|string|max:100','kind'=>'nullable|in:photo,video']);
-        $query=DB::table('sensaciones_media')->where('published',true);
+        $query=DB::table('sensaciones_media')->where('published',true)->whereNull('deleted_at');
         if(!empty($filters['q'])) $query->whereRaw('LOWER(title) LIKE ?', ['%'.mb_strtolower($filters['q']).'%']);
         if(!empty($filters['kind'])) $query->where('kind',$filters['kind']);
         return response()->json($query->latest('id')->paginate(24)->through(fn ($row) => $this->item($row)));
@@ -40,7 +41,7 @@ class MediaController extends Controller
     public function studio(Request $request) {
         $this->enabled();
         $filters=$request->validate(['q'=>'nullable|string|max:100','kind'=>'nullable|in:photo,video','status'=>'nullable|in:published,draft']);
-        $query=DB::table('sensaciones_media');
+        $query=DB::table('sensaciones_media')->whereNull('deleted_at');
         if(!empty($filters['q'])) $query->whereRaw('LOWER(title) LIKE ?', ['%'.mb_strtolower($filters['q']).'%']);
         if(!empty($filters['kind'])) $query->where('kind',$filters['kind']);
         if(!empty($filters['status'])) $query->where('published',$filters['status']==='published');
@@ -50,7 +51,7 @@ class MediaController extends Controller
     public function edit(Request $request,int $id) {
         $this->enabled();
         $data=$request->validate(['title'=>'required|string|max:150','description'=>'nullable|string|max:2000']);
-        abort_unless(DB::table('sensaciones_media')->where('id',$id)->exists(),404);
+        abort_unless(DB::table('sensaciones_media')->where('id',$id)->whereNull('deleted_at')->exists(),404);
         DB::table('sensaciones_media')->where('id',$id)->update(['title'=>$data['title'],'description'=>$data['description']??null,'updated_at'=>now()]);
         return response()->json($this->item(DB::table('sensaciones_media')->find($id)));
     }
@@ -90,7 +91,7 @@ class MediaController extends Controller
     public function publish(Request $request, int $id) {
         $this->enabled();
         $data = $request->validate(['published'=>'required|boolean']);
-        abort_unless(DB::table('sensaciones_media')->where('id',$id)->exists(),404);
+        abort_unless(DB::table('sensaciones_media')->where('id',$id)->whereNull('deleted_at')->exists(),404);
         if (!$data['published']) {
             $row=DB::table('sensaciones_settings')->find(1);
             $settings=$row?(json_decode($row->settings,true)?:[]):[];
@@ -145,50 +146,117 @@ class MediaController extends Controller
         }
 
         abort_if(app()->isProduction() && config('filesystems.disks.private_uploads.driver')!=='s3',
-            503,'No se puede eliminar contenido sin almacenamiento privado persistente.');
-        $disk=Storage::disk('private_uploads');
-        $deleted=DB::transaction(function() use($id,$disk) {
+            503,'No se puede enviar contenido a la papelera sin almacenamiento privado persistente.');
+        $trashed=DB::transaction(function() use($id,$user) {
             $row=DB::table('sensaciones_media')->where('id',$id)->lockForUpdate()->first();
             abort_unless($row,404);
+            abort_if(!empty($row->deleted_at),409,'Este contenido ya se encuentra en la papelera.');
             $this->ensureMediaIsUnreferenced($id);
-
             $mediaPath=(string)$row->path;
-            abort_unless(
-                $this->managedPath($mediaPath,'sensaciones/media/')
-                || $this->managedPath($mediaPath,'sensaciones/imports/'),
-                409,'La ubicación de este contenido no pertenece al almacenamiento audiovisual administrado. No se eliminó nada.'
-            );
-            $paths=[$mediaPath];
-            if(!empty($row->poster_path)) {
-                $posterPath=(string)$row->poster_path;
-                abort_unless($this->managedPath($posterPath,'sensaciones/posters/'),
-                    409,'La ubicación de la portada no es válida. No se eliminó nada.');
-                $paths[]=$posterPath;
-            }
-
-            foreach($paths as $path) {
-                if($disk->exists($path) && !$disk->delete($path)) {
-                    abort(503,'El almacenamiento no confirmó la eliminación. El registro se conservó para que puedas reintentarlo.');
-                }
-            }
-            if(Schema::hasTable('sensaciones_uploads')) {
-                DB::table('sensaciones_uploads')->where('media_id',$id)->delete();
-            }
-            if(Schema::hasTable('sensaciones_import_items')) {
-                DB::table('sensaciones_import_items')->where('kind','media')->where('target_id',$id)->delete();
-            }
-            DB::table('sensaciones_media')->where('id',$id)->delete();
-            return ['kind'=>$row->kind,'published'=>(bool)$row->published];
+            abort_unless($this->managedPath($mediaPath,'sensaciones/media/') || $this->managedPath($mediaPath,'sensaciones/imports/'),
+                409,'La ubicación de este contenido no pertenece al almacenamiento audiovisual administrado. No se movió nada.');
+            if(!empty($row->poster_path)) abort_unless($this->managedPath((string)$row->poster_path,'sensaciones/posters/'),
+                409,'La ubicación de la portada no es válida. No se movió nada.');
+            $now=now();
+            DB::table('sensaciones_media')->where('id',$id)->update([
+                'deleted_at'=>$now,
+                'deleted_by'=>$user->id,
+                'updated_at'=>$now,
+            ]);
+            return ['kind'=>$row->kind,'published'=>(bool)$row->published,'deleted_by'=>(int)$user->id];
         });
 
-        $this->auditDeletion($request,'nexora_media_deleted',$id,$deleted);
-        return response()->json(['message'=>'Contenido eliminado correctamente.','id'=>$id]);
+        $this->auditDeletion($request,'nexora_media_trashed',$id,$trashed);
+        return response()->json([
+            'message'=>'Contenido movido a la papelera. Puedes restaurarlo durante 7 días.',
+            'id'=>$id,
+            'expires_at'=>now()->addDays(MediaTrashService::RETENTION_DAYS)->toIso8601String(),
+        ]);
+    }
+
+    public function trash(Request $request,MediaTrashService $trashService) {
+        $this->enabled();
+        abort_unless(Schema::hasColumn('sensaciones_media','deleted_at'),503,'La papelera todavía no está disponible.');
+        // Respaldo oportunista: Render Free puede suspender el contenedor y retrasar el scheduler.
+        $trashService->purgeExpired();
+        $filters=$request->validate(['q'=>'nullable|string|max:100','kind'=>'nullable|in:photo,video']);
+        $query=DB::table('sensaciones_media as media')->whereNotNull('media.deleted_at');
+        if(Schema::hasTable('usuarios')) {
+            $query->leftJoin('usuarios as deleter','deleter.id','=','media.deleted_by')
+                ->addSelect('media.*','deleter.nombre as deleted_by_nombre','deleter.apellido as deleted_by_apellido','deleter.usuario as deleted_by_usuario');
+        } else {
+            $query->select('media.*');
+        }
+        if(!empty($filters['q'])) $query->whereRaw('LOWER(media.title) LIKE ?', ['%'.mb_strtolower($filters['q']).'%']);
+        if(!empty($filters['kind'])) $query->where('media.kind',$filters['kind']);
+
+        return response()->json($query->orderByDesc('media.deleted_at')->paginate(24)->through(function($row) {
+            $deletedAt=\Illuminate\Support\Carbon::parse($row->deleted_at);
+            $deletedByName=trim(($row->deleted_by_nombre??'').' '.($row->deleted_by_apellido??''));
+            if($deletedByName==='') $deletedByName=$row->deleted_by_usuario??null;
+            return $this->item($row)+[
+                'deleted_at'=>$deletedAt->toIso8601String(),
+                'expires_at'=>$deletedAt->copy()->addDays(MediaTrashService::RETENTION_DAYS)->toIso8601String(),
+                'deleted_by'=>$row->deleted_by ? (int)$row->deleted_by : null,
+                'deleted_by_name'=>$deletedByName ?: null,
+            ];
+        }))->header('Cache-Control','private, no-store');
+    }
+
+    public function restore(Request $request,int $id) {
+        $this->enabled();
+        $restored=DB::transaction(function() use($id) {
+            $row=DB::table('sensaciones_media')->where('id',$id)->whereNotNull('deleted_at')->lockForUpdate()->first();
+            abort_unless($row,404);
+            abort_if(\Illuminate\Support\Carbon::parse($row->deleted_at)->lte(now()->subDays(MediaTrashService::RETENTION_DAYS)),410,
+                'El plazo de recuperación de 7 días ha vencido. El contenido está pendiente de eliminación definitiva.');
+            abort_if(app()->isProduction() && config('filesystems.disks.private_uploads.driver')!=='s3',
+                503,'El almacenamiento privado persistente no está disponible.');
+            $path=(string)$row->path;
+            abort_unless(
+                $this->managedPath($path,'sensaciones/media/') || $this->managedPath($path,'sensaciones/imports/'),
+                409,'La ubicación del archivo no pertenece al almacenamiento audiovisual administrado.'
+            );
+            $disk=Storage::disk('private_uploads');
+            abort_unless($disk->exists($path),409,'No se puede restaurar: el archivo original no está disponible.');
+            $updates=['deleted_at'=>null,'deleted_by'=>null,'updated_at'=>now()];
+            if(!empty($row->poster_path) && (!$this->managedPath((string)$row->poster_path,'sensaciones/posters/') || !$disk->exists($row->poster_path))) {
+                $updates['poster_path']=null;
+                $updates['poster_mime']=null;
+            }
+            DB::table('sensaciones_media')->where('id',$id)->update($updates);
+            return ['kind'=>$row->kind,'published'=>(bool)$row->published,'deleted_by'=>$row->deleted_by];
+        });
+
+        $this->auditDeletion($request,'nexora_media_restored',$id,$restored);
+        return response()->json(['message'=>'Contenido restaurado correctamente.','id'=>$id]);
+    }
+
+    public function emptyTrash(Request $request,MediaTrashService $trashService) {
+        $this->enabled();
+        $data=$request->validate(['current_password'=>'required|string|max:255']);
+        $user=$request->user();
+        if(!$user || !Hash::check($data['current_password'],(string)$user->getAuthPassword())) {
+            $this->auditDeletion($request,'nexora_media_trash_empty_rejected',0,['reason'=>'invalid_current_password']);
+            throw ValidationException::withMessages(['current_password'=>'La contraseña actual no es correcta.']);
+        }
+
+        $result=$trashService->emptyTrash();
+        $this->auditDeletion($request,'nexora_media_trash_emptied',0,[
+            'deleted_count'=>$result['deleted_count'],
+            'failed_count'=>$result['failed_count'],
+        ]);
+        return response()->json($result+[
+            'message'=>$result['failed_count']>0
+                ? 'La papelera se vació parcialmente. Los archivos no confirmados se conservaron para reintentar.'
+                : 'La papelera se vació correctamente.',
+        ]);
     }
 
     public function savePoster(Request $request,int $id) {
         $this->enabled();
         abort_unless(\Illuminate\Support\Facades\Schema::hasColumn('sensaciones_media','poster_path'),503,'La actualización de portadas aún no está disponible.');
-        $row=DB::table('sensaciones_media')->where('kind','video')->find($id);
+        $row=DB::table('sensaciones_media')->where('kind','video')->whereNull('deleted_at')->find($id);
         abort_unless($row,404);
         $request->validate(['poster'=>'required|file|image|mimes:jpg,jpeg,png,webp|max:1024|dimensions:max_width=4096,max_height=4096']);
         $file=$request->file('poster');
@@ -201,7 +269,7 @@ class MediaController extends Controller
         abort_unless($path,503,'No se pudo guardar la portada.');
         try {
             $old=DB::transaction(function()use($id,$path,$mime){
-                $current=DB::table('sensaciones_media')->where('kind','video')->lockForUpdate()->find($id);
+                $current=DB::table('sensaciones_media')->where('kind','video')->whereNull('deleted_at')->lockForUpdate()->find($id);
                 abort_unless($current,404);
                 DB::table('sensaciones_media')->where('id',$id)->update(['poster_path'=>$path,'poster_mime'=>$mime,'updated_at'=>now()]);
                 return $current->poster_path;
@@ -218,7 +286,7 @@ class MediaController extends Controller
 
     public function poster(Request $request,int $id) {
         $this->enabled();
-        $row=DB::table('sensaciones_media')->where('kind','video')->find($id);
+        $row=DB::table('sensaciones_media')->where('kind','video')->whereNull('deleted_at')->find($id);
         abort_unless($row && !empty($row->poster_path) && ($row->published || $request->user('sanctum')?->isSuperAdmin()),404);
         $disk=Storage::disk('private_uploads');
         if(config('filesystems.disks.private_uploads.driver')==='s3'){
@@ -232,7 +300,7 @@ class MediaController extends Controller
 
     public function file(Request $request, int $id) {
         $this->enabled();
-        $row = DB::table('sensaciones_media')->find($id);
+        $row = DB::table('sensaciones_media')->whereNull('deleted_at')->find($id);
         abort_unless($row && ($row->published || $request->user('sanctum')?->isSuperAdmin()),404);
         $marked=app(\App\Services\Sensaciones\PhotoWatermark::class)->response($row);
         if($marked) return $marked;

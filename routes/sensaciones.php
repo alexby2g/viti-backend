@@ -85,6 +85,9 @@ Route::prefix('sensaciones')->group(function () {
         Route::post('studio/uploads',[DirectUploadController::class,'begin'])->middleware('throttle:6,1,nexora-studio-upload');
         Route::post('studio/uploads/{id}/finish',[DirectUploadController::class,'finish'])->whereUuid('id');
         Route::post('studio/media/{id}/poster',[MediaController::class,'savePoster'])->whereNumber('id');
+        Route::get('studio/trash',[MediaController::class,'trash']);
+        Route::post('studio/trash/{id}/restore',[MediaController::class,'restore'])->whereNumber('id')->middleware('throttle:10,1,nexora-media-restore');
+        Route::delete('studio/trash',[MediaController::class,'emptyTrash'])->middleware('throttle:3,1,nexora-media-trash-empty');
         Route::get('studio/media', [MediaController::class,'studio']);
         Route::post('studio/media', [MediaController::class,'store']);
         Route::patch('studio/media/{id}', [MediaController::class,'publish'])->whereNumber('id');

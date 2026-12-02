@@ -31,7 +31,7 @@ class SettingsController extends Controller {
     }
     private function mediaUrl($id,string $kind): ?string {
         if (!$id) return null;
-        $exists=DB::table('sensaciones_media')->where('id',$id)->where('kind',$kind)->where('published',true)->exists();
+        $exists=DB::table('sensaciones_media')->where('id',$id)->where('kind',$kind)->where('published',true)->whereNull('deleted_at')->exists();
         return $exists ? '/api/v1/sensaciones/media/'.$id.'/file' : null;
     }
     public function show() {

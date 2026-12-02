@@ -33,6 +33,7 @@ class SensacionesPremiumTest extends TestCase
             '2026_11_27_230002_create_sensaciones_settings.php',
             '2026_11_27_230003_create_sensaciones_import_items.php',
             '2026_11_28_000000_add_sensaciones_video_posters.php',
+            '2026_12_02_000001_add_nexora_media_trash_columns.php',
         ] as $file) (require database_path('migrations/'.$file))->up();
         config(['sensaciones.enabled'=>true]);
     }
