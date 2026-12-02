@@ -197,7 +197,7 @@ class MediaController extends Controller
         $restored=DB::transaction(function() use($id) {
             $row=DB::table('sensaciones_media')->where('id',$id)->whereNotNull('deleted_at')->lockForUpdate()->first();
             abort_unless($row,404);
-            abort_if(\\Illuminate\\Support\\Carbon::parse($row->deleted_at)->lte(now()->subDays(MediaTrashService::RETENTION_DAYS)),410,
+            abort_if(\Illuminate\Support\Carbon::parse($row->deleted_at)->lte(now()->subDays(MediaTrashService::RETENTION_DAYS)),410,
                 'El plazo de recuperación de 7 días ha vencido. El contenido está pendiente de eliminación definitiva.');
             abort_if(app()->isProduction() && config('filesystems.disks.private_uploads.driver')!=='s3',
                 503,'El almacenamiento privado persistente no está disponible.');
