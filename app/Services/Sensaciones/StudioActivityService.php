@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services\\Sensaciones;
+namespace App\Services\Sensaciones;
 
-use App\\Support\\Audit;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Schema;
+use App\Support\Audit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class StudioActivityService
