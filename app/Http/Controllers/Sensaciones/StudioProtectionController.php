@@ -37,6 +37,8 @@ class StudioProtectionController extends Controller
         $preferences=DB::table(self::TABLE)->where('user_id',$user->id)->first();
         $trusted=json_decode((string)($preferences->trusted_events??'[]'),true)?:[];
         $devices=$this->devices($user)->orderByDesc('id')->limit(50)->get(['id','datos','created_at']);
+        // Keep explicitly recognized entries visible even when older than the latest 50 observations.
+        if ($trusted) $devices=$devices->concat($this->devices($user)->whereIn('id',$trusted)->get(['id','datos','created_at']))->unique('id')->sortByDesc('id')->values();
         return response()->json([
             'devices'=>$devices->map(function($row)use($trusted){
                 $data=json_decode((string)$row->datos,true)?:[];
