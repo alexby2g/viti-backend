@@ -64,8 +64,19 @@ class SettingsController extends Controller {
         }
         if($data['watermark'] && (empty($data['logo_id']) || !config('sensaciones.watermark_available') || !extension_loaded('gd')))
             throw ValidationException::withMessages(['watermark'=>'Activa GD y configura un logotipo publicado antes de habilitar la marca de agua.']);
+        $before=$this->values();
         $values=array_replace($this->defaults(),$data);
+        $changed=[];
+        foreach($values as $key=>$value){
+            if(json_encode($before[$key]??null)!==json_encode($value))$changed[]=$key;
+        }
         DB::table('sensaciones_settings')->upsert([['id'=>1,'settings'=>json_encode($values,JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now()]],['id'],['settings','updated_at']);
+        if($changed){
+            app(\App\Services\Sensaciones\StudioActivityService::class)->record(
+                $request,'nexora_brand_settings_updated','Se actualizó la identidad visual de «'.$values['brand'].'».',
+                ['brand'=>$values['brand'],'changed_fields'=>$changed]
+            );
+        }
         return response()->json($values);
     }
 }
