@@ -178,16 +178,25 @@ class MediaController extends Controller
         $this->enabled();
         abort_unless(Schema::hasColumn('sensaciones_media','deleted_at'),503,'La papelera todavía no está disponible.');
         $filters=$request->validate(['q'=>'nullable|string|max:100','kind'=>'nullable|in:photo,video']);
-        $query=DB::table('sensaciones_media')->whereNotNull('deleted_at');
-        if(!empty($filters['q'])) $query->whereRaw('LOWER(title) LIKE ?', ['%'.mb_strtolower($filters['q']).'%']);
-        if(!empty($filters['kind'])) $query->where('kind',$filters['kind']);
+        $query=DB::table('sensaciones_media as media')->whereNotNull('media.deleted_at');
+        if(Schema::hasTable('usuarios')) {
+            $query->leftJoin('usuarios as deleter','deleter.id','=','media.deleted_by')
+                ->addSelect('media.*','deleter.nombre as deleted_by_nombre','deleter.apellido as deleted_by_apellido','deleter.usuario as deleted_by_usuario');
+        } else {
+            $query->select('media.*');
+        }
+        if(!empty($filters['q'])) $query->whereRaw('LOWER(media.title) LIKE ?', ['%'.mb_strtolower($filters['q']).'%']);
+        if(!empty($filters['kind'])) $query->where('media.kind',$filters['kind']);
 
-        return response()->json($query->orderByDesc('deleted_at')->paginate(24)->through(function($row) {
+        return response()->json($query->orderByDesc('media.deleted_at')->paginate(24)->through(function($row) {
             $deletedAt=\Illuminate\Support\Carbon::parse($row->deleted_at);
+            $deletedByName=trim(($row->deleted_by_nombre??'').' '.($row->deleted_by_apellido??''));
+            if($deletedByName==='') $deletedByName=$row->deleted_by_usuario??null;
             return $this->item($row)+[
                 'deleted_at'=>$deletedAt->toIso8601String(),
                 'expires_at'=>$deletedAt->copy()->addDays(MediaTrashService::RETENTION_DAYS)->toIso8601String(),
                 'deleted_by'=>$row->deleted_by ? (int)$row->deleted_by : null,
+                'deleted_by_name'=>$deletedByName ?: null,
             ];
         }))->header('Cache-Control','private, no-store');
     }
