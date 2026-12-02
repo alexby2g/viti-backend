@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\SystemBackup;
+use App\Services\Sensaciones\MediaTrashService;
 use App\Services\{AgrAutopilotService,AgrPermissionService,AgrSystemGuardService,AgrWatchdogService,DatabaseBackupService};
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -67,7 +68,17 @@ Artisan::command('agr:watchdog', function (AgrWatchdogService $watchdog): int {
     return in_array($status['status'], ['critical'], true) ? 1 : 0;
 })->purpose('Comprueba que AGR siga ejecutándose dentro del intervalo esperado.');
 
+Artisan::command('nexora:purge-trash', function (MediaTrashService $trash): int {
+    $result = $trash->purgeExpired();
+    $this->info('Papelera Nexora: '.$result['deleted_count'].' eliminados, '.$result['failed_count'].' pendientes de reintento.');
+    return $result['failed_count'] > 0 ? 1 : 0;
+})->purpose('Elimina definitivamente los medios de Nexora que superaron siete días en la papelera.');
+
 // Requiere un runner de Laravel Scheduler activo en la infraestructura.
+Schedule::command('nexora:purge-trash')
+    ->dailyAt('04:45')
+    ->withoutOverlapping(60);
+
 Schedule::command('viti:backup-database')
     ->dailyAt('04:15')
     ->withoutOverlapping(60);
