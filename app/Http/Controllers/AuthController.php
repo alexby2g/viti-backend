@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Usuario;
 use App\Support\Audit;
+use App\Support\AdminTwoFactor;
 use App\Support\SecuritySignals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class AuthController extends Controller
             'acceso' => ['required','string','max:160'],
             'password' => ['required','string'],
             'codigo_secreto' => ['nullable','string','max:120'],
+            'two_factor_code' => ['nullable','string','max:32'],
             'browser_id' => ['nullable','uuid'],
         ], [
             'acceso.required'=>'Ingresa tu usuario, celular, correo o número de CI.',
@@ -91,6 +93,16 @@ class AuthController extends Controller
             return response()->json([
                 'message'=>'No pudimos establecer la sesión segura de VITI. Actualiza la página e inténtalo nuevamente.',
             ], 419);
+        }
+
+        if (AdminTwoFactor::isEnabled($usuario)) {
+            if (blank($data['two_factor_code'] ?? null)) {
+                return response()->json(['message'=>'Confirma el código de tu autenticador o un código de recuperación.','requires_two_factor'=>true],428);
+            }
+            if (!AdminTwoFactor::verify($usuario,(string)$data['two_factor_code'])) {
+                $this->auditFailedLogin($request,$usuario,'two_factor_invalid',$access);
+                return response()->json(['message'=>'Código de verificación incorrecto o ya utilizado.','requires_two_factor'=>true],422);
+            }
         }
 
         auth()->login($usuario, false);
