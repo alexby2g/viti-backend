@@ -81,6 +81,13 @@ class NexoraPostgresSchemaTest extends TestCase
             $factorMigration->down();
             $this->assertFalse(Schema::hasTable('nexora_admin_two_factor'));
             $this->assertDatabaseHas('usuarios',['id'=>1,'usuario'=>'keep-admin']);
+            $preferencesMigration=require database_path('migrations/2026_12_02_000003_add_nexora_admin_preferences.php');
+            $preferencesMigration->up();
+            $this->assertTrue(Schema::hasTable('nexora_admin_preferences'));
+            $this->assertDatabaseHas('usuarios',['id'=>1,'usuario'=>'keep-admin']);
+            $preferencesMigration->down();
+            $this->assertFalse(Schema::hasTable('nexora_admin_preferences'));
+            $this->assertDatabaseHas('usuarios',['id'=>1,'usuario'=>'keep-admin']);
             Schema::drop('usuarios');
             Schema::drop('viti_ci_existing_record');
         });
