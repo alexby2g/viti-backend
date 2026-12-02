@@ -104,6 +104,13 @@ class StudioSecurityController extends Controller
 
         $recentFailures = $this->auditRows(self::FAILED_ACTIONS, now()->subDays(7), 20);
         $recentActivity = $this->auditRows(self::SECURITY_ACTIONS, now()->subDays(30), 20);
+        $adminAlerts = $this->auditRows([
+            'usuario_permisos_actualizados',
+            'sesion_admin_revocada',
+            'sesiones_usuario_revocadas',
+            'usuario_negocio_actualizado',
+            'usuario_negocio_desactivado',
+        ], now()->subDay(), 10);
 
         return response()->json([
             'summary' => [
@@ -114,6 +121,7 @@ class StudioSecurityController extends Controller
             ],
             'alerts' => $suspiciousIps,
             'recent_failures' => $recentFailures,
+            'admin_alerts' => $adminAlerts,
             'recent_activity' => $recentActivity,
             'thresholds' => [
                 'repeated_failures' => 5,
