@@ -88,6 +88,9 @@ Route::prefix('sensaciones')->group(function () {
         Route::post('studio/uploads/{id}/finish',[DirectUploadController::class,'finish'])->whereUuid('id');
         Route::post('studio/media/{id}/poster',[MediaController::class,'savePoster'])->whereNumber('id');
         Route::get('studio/security',[StudioSecurityController::class,'overview']);
+        Route::get('studio/security/notifications',[\App\Http\Controllers\Sensaciones\StudioSecurityNotificationsController::class,'index']);
+        Route::get('studio/security/web-sessions',[\App\Http\Controllers\Sensaciones\StudioSecurityNotificationsController::class,'webSessions']);
+        Route::post('studio/security/web-sessions/{userId}/revoke',[\App\Http\Controllers\Sensaciones\StudioSecurityNotificationsController::class,'revokeWeb'])->whereNumber('userId')->middleware('throttle:5,1,nexora-web-session-revoke');
         Route::get('studio/security/sessions',[StudioSecurityController::class,'sessions']);
         Route::delete('studio/security/sessions/{tokenId}',[StudioSecurityController::class,'revokeSession'])->whereNumber('tokenId')->middleware('throttle:5,1,nexora-security-revoke');
         Route::post('studio/security/users/{userId}/sessions/revoke',[StudioSecurityController::class,'revokeUserSessions'])->whereNumber('userId')->middleware('throttle:5,1,nexora-security-revoke');
