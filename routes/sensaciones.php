@@ -13,6 +13,7 @@ use App\Http\Controllers\Sensaciones\CreatorCloudController;
 use App\Http\Controllers\Sensaciones\CustomerInboxController;
 use App\Http\Controllers\Sensaciones\CustomerAttachmentController;
 use App\Http\Controllers\Sensaciones\CustomerDeliveryController;
+use App\Http\Controllers\Sensaciones\StudioActivityController;
 
 Route::prefix('sensaciones')->group(function () {
     Route::get('customers/availability',[CustomerInboxController::class,'availability'])->middleware('throttle:30,1,nexora-customer-availability');
@@ -85,6 +86,7 @@ Route::prefix('sensaciones')->group(function () {
         Route::post('studio/uploads',[DirectUploadController::class,'begin'])->middleware('throttle:6,1,nexora-studio-upload');
         Route::post('studio/uploads/{id}/finish',[DirectUploadController::class,'finish'])->whereUuid('id');
         Route::post('studio/media/{id}/poster',[MediaController::class,'savePoster'])->whereNumber('id');
+        Route::get('studio/activity',[StudioActivityController::class,'index']);
         Route::get('studio/trash',[MediaController::class,'trash']);
         Route::post('studio/trash/{id}/restore',[MediaController::class,'restore'])->whereNumber('id')->middleware('throttle:10,1,nexora-media-restore');
         Route::delete('studio/trash',[MediaController::class,'emptyTrash'])->middleware('throttle:3,1,nexora-media-trash-empty');
