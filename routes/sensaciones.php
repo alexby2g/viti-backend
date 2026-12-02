@@ -88,6 +88,9 @@ Route::prefix('sensaciones')->group(function () {
         Route::post('studio/uploads/{id}/finish',[DirectUploadController::class,'finish'])->whereUuid('id');
         Route::post('studio/media/{id}/poster',[MediaController::class,'savePoster'])->whereNumber('id');
         Route::get('studio/security',[StudioSecurityController::class,'overview']);
+        Route::get('studio/protection',[\App\Http\Controllers\Sensaciones\StudioProtectionController::class,'index']);
+        Route::put('studio/protection',[\App\Http\Controllers\Sensaciones\StudioProtectionController::class,'save'])->middleware('throttle:5,1,nexora-protection');
+        Route::get('studio/backups',[\App\Http\Controllers\Sensaciones\StudioProtectionController::class,'backups']);
         Route::get('studio/security/two-factor',[\App\Http\Controllers\Sensaciones\AdminTwoFactorController::class,'status']);
         Route::post('studio/security/two-factor/start',[\App\Http\Controllers\Sensaciones\AdminTwoFactorController::class,'start'])->middleware('throttle:5,1,nexora-two-factor');
         Route::post('studio/security/two-factor/confirm',[\App\Http\Controllers\Sensaciones\AdminTwoFactorController::class,'confirm'])->middleware('throttle:5,1,nexora-two-factor');
