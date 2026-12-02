@@ -27,7 +27,10 @@ class UsuarioController extends Controller
         $data = $this->data($request);
         unset($data['codigo_secreto']);
         $usuario = Usuario::create($data);
-        Audit::log($request, 'usuario_creado', $usuario, 'Se creó un usuario interno de VITI.');
+        Audit::log($request, 'usuario_creado', $usuario, 'Se creó un usuario interno de VITI.', [
+            'rol' => $usuario->rol,
+            'estado' => $usuario->estado,
+        ]);
         return response()->json(['data'=>$usuario], 201);
     }
 
@@ -44,13 +47,38 @@ class UsuarioController extends Controller
             $data['rol'] = 'cliente';
         }
 
+        $before = $usuario->only(['nombre','apellido','usuario','documento','telefono','correo','rol','estado']);
+        $passwordChanged = filled($data['password'] ?? null);
         if (empty($data['password'])) unset($data['password']);
         $usuario->update($data);
         if ($usuario->cliente_id && array_key_exists('documento', $data) && $data['documento']) {
             $usuario->cliente()->update(['documento' => $data['documento']]);
         }
-        Audit::log($request, 'usuario_actualizado', $usuario, 'Se actualizó una cuenta sin modificar su tipo de acceso protegido.');
-        return response()->json(['data'=>$usuario->fresh()]);
+
+        $updated = $usuario->fresh();
+        $tracked = ['nombre','apellido','usuario','documento','telefono','correo','rol','estado'];
+        $changedFields = array_values(array_filter($tracked, function (string $field) use ($before, $updated): bool {
+            return (string)($before[$field] ?? '') !== (string)($updated->{$field} ?? '');
+        }));
+        if ($passwordChanged) $changedFields[] = 'password';
+        $permissionsChanged = in_array('rol', $changedFields, true) || in_array('estado', $changedFields, true);
+        Audit::log(
+            $request,
+            $permissionsChanged ? 'usuario_permisos_actualizados' : 'usuario_actualizado',
+            $updated,
+            $permissionsChanged
+                ? 'Se modificó el rol o el estado de una cuenta.'
+                : 'Se actualizaron los datos de una cuenta.',
+            [
+                'changed_fields' => $changedFields,
+                'previous_role' => $before['rol'] ?? null,
+                'current_role' => $updated->rol,
+                'previous_status' => $before['estado'] ?? null,
+                'current_status' => $updated->estado,
+                'password_changed' => $passwordChanged,
+            ]
+        );
+        return response()->json(['data'=>$updated]);
     }
 
     public function destroy(Request $request, Usuario $usuario, AccountDeletionService $deletion): JsonResponse
