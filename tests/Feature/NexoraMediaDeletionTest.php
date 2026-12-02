@@ -195,6 +195,17 @@ class NexoraMediaDeletionTest extends TestCase
         Storage::disk('private_uploads')->assertMissing('sensaciones/posters/clip.jpg');
     }
 
+    public function test_restore_is_refused_after_the_seven_day_retention_window(): void
+    {
+        $id=$this->media();
+        DB::table('sensaciones_media')->where('id',$id)->update(['deleted_at'=>now()->subDays(8),'deleted_by'=>9]);
+        $this->loginAs();
+        $this->postJson('/api/v1/sensaciones/studio/trash/'.$id.'/restore')
+            ->assertStatus(410);
+        $this->assertDatabaseHas('sensaciones_media',['id'=>$id,'deleted_by'=>9]);
+        Storage::disk('private_uploads')->assertExists('sensaciones/media/clip.mp4');
+    }
+
     public function test_expired_trash_items_are_purged_but_recent_items_are_retained(): void
     {
         $expired=$this->media('video','sensaciones/media/expired.mp4','sensaciones/posters/expired.jpg');
