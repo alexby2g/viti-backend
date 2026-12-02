@@ -156,10 +156,12 @@ class StudioSecurityController extends Controller
             });
         }
 
+        $currentToken = $request->user()->currentAccessToken();
+        $currentTokenId = $currentToken instanceof PersonalAccessToken ? (int) $currentToken->getKey() : null;
         $page = $query->orderByDesc('t.last_used_at')
             ->orderByDesc('t.created_at')
             ->paginate((int) ($filters['per_page'] ?? 30))
-            ->through(fn ($row): array => $this->presentSession($row));
+            ->through(fn ($row): array => $this->presentSession($row, $currentTokenId));
 
         return response()->json($page)->header('Cache-Control', 'private, no-store');
     }
@@ -177,8 +179,9 @@ class StudioSecurityController extends Controller
         $target = $token->tokenable;
         abort_unless($target instanceof Usuario, 404, 'La sesión no pertenece a una cuenta de VITI.');
 
-        $currentTokenId = $request->user()->currentAccessToken()?->getKey();
-        abort_if($currentTokenId && (int) $currentTokenId === (int) $token->id, 422, 'No puedes revocar la sesión que estás usando para administrar Nexora.');
+        $currentToken = $request->user()->currentAccessToken();
+        $currentTokenId = $currentToken instanceof PersonalAccessToken ? (int) $currentToken->getKey() : null;
+        abort_if($currentTokenId && $currentTokenId === (int) $token->id, 422, 'No puedes revocar la sesión que estás usando para administrar Nexora.');
 
         $details = $this->sessionDetails($token->name, $token->abilities);
         Audit::log($request, 'sesion_admin_revocada', $target, 'El superadministrador revocó una sesión de dispositivo.', [
@@ -199,7 +202,8 @@ class StudioSecurityController extends Controller
 
         $target = Usuario::query()->findOrFail($userId);
         $query = $target->tokens()->where('name', 'like', 'viti-native:%');
-        $currentTokenId = $request->user()->currentAccessToken()?->getKey();
+        $currentToken = $request->user()->currentAccessToken();
+        $currentTokenId = $currentToken instanceof PersonalAccessToken ? (int) $currentToken->getKey() : null;
 
         if ((int) $request->user()->id === (int) $target->id && $currentTokenId) {
             $query->where('id', '!=', $currentTokenId);
@@ -314,7 +318,7 @@ class StudioSecurityController extends Controller
             ->all();
     }
 
-    private function presentSession(object $row): array
+    private function presentSession(object $row, ?int $currentTokenId): array
     {
         $details = $this->sessionDetails((string) $row->name, $row->abilities);
         return [
@@ -329,7 +333,7 @@ class StudioSecurityController extends Controller
             'created_at' => $row->created_at,
             'last_used_at' => $row->last_used_at,
             'expires_at' => $row->expires_at,
-            'current_user' => false,
+            'current_user' => $currentTokenId !== null && $currentTokenId === (int) $row->id,
         ];
     }
 
