@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Sensaciones;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use App\Support\Audit;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -95,6 +98,91 @@ class MediaController extends Controller
         }
         DB::table('sensaciones_media')->where('id',$id)->update(['published'=>$data['published'],'updated_at'=>now()]);
         return response()->json($this->item(DB::table('sensaciones_media')->find($id)));
+    }
+
+    private function auditDeletion(Request $request,string $action,int $id,array $details=[]): void {
+        if(!Schema::hasTable('auditoria')) return;
+        try {
+            Audit::log($request,$action,null,'Operación de eliminación de contenido audiovisual.',['media_id'=>$id]+$details);
+        } catch(\\Throwable $e) {
+            report($e);
+        }
+    }
+
+    private function managedPath(string $path,string $prefix): bool {
+        return str_starts_with($path,$prefix)
+            && !str_contains($path,'\\\\')
+            && !preg_match('#(^|/)\\.\\.?(/|$)#',$path);
+    }
+
+    private function ensureMediaIsUnreferenced(int $id): void {
+        if(Schema::hasTable('sensaciones_settings')) {
+            $row=DB::table('sensaciones_settings')->find(1);
+            if($row) {
+                $settings=json_decode($row->settings,true);
+                abort_unless(is_array($settings),503,'No se pudieron comprobar las referencias de identidad visual.');
+                abort_if((int)($settings['logo_id']??0)===$id || (int)($settings['intro_id']??0)===$id,
+                    409,'Este contenido está utilizado como logotipo o video de presentación. Cámbialo primero en Identidad visual.');
+            }
+        }
+        if(Schema::hasTable('sensaciones_collections')) {
+            foreach(DB::table('sensaciones_collections')->get(['id','title','media_ids','cover_id']) as $collection) {
+                $ids=json_decode($collection->media_ids,true);
+                abort_unless(is_array($ids),503,'No se pudieron comprobar las referencias de álbumes y proyectos.');
+                $contains=in_array($id,array_map('intval',$ids),true) || (int)($collection->cover_id??0)===$id;
+                abort_if($contains,409,'Este contenido pertenece a «'.$collection->title.'». Retíralo primero de ese álbum o proyecto.');
+            }
+        }
+    }
+
+    public function destroy(Request $request,int $id) {
+        $this->enabled();
+        $data=$request->validate(['current_password'=>'required|string|max:255']);
+        $user=$request->user();
+        if(!$user || !Hash::check($data['current_password'],(string)$user->getAuthPassword())) {
+            $this->auditDeletion($request,'nexora_media_delete_rejected',$id,['reason'=>'invalid_current_password']);
+            throw ValidationException::withMessages(['current_password'=>'La contraseña actual no es correcta.']);
+        }
+
+        abort_if(app()->isProduction() && config('filesystems.disks.private_uploads.driver')!=='s3',
+            503,'No se puede eliminar contenido sin almacenamiento privado persistente.');
+        $disk=Storage::disk('private_uploads');
+        $deleted=DB::transaction(function() use($id,$disk) {
+            $row=DB::table('sensaciones_media')->where('id',$id)->lockForUpdate()->first();
+            abort_unless($row,404);
+            $this->ensureMediaIsUnreferenced($id);
+
+            $mediaPath=(string)$row->path;
+            abort_unless(
+                $this->managedPath($mediaPath,'sensaciones/media/')
+                || $this->managedPath($mediaPath,'sensaciones/imports/'),
+                409,'La ubicación de este contenido no pertenece al almacenamiento audiovisual administrado. No se eliminó nada.'
+            );
+            $paths=[$mediaPath];
+            if(!empty($row->poster_path)) {
+                $posterPath=(string)$row->poster_path;
+                abort_unless($this->managedPath($posterPath,'sensaciones/posters/'),
+                    409,'La ubicación de la portada no es válida. No se eliminó nada.');
+                $paths[]=$posterPath;
+            }
+
+            foreach($paths as $path) {
+                if($disk->exists($path) && !$disk->delete($path)) {
+                    abort(503,'El almacenamiento no confirmó la eliminación. El registro se conservó para que puedas reintentarlo.');
+                }
+            }
+            if(Schema::hasTable('sensaciones_uploads')) {
+                DB::table('sensaciones_uploads')->where('media_id',$id)->delete();
+            }
+            if(Schema::hasTable('sensaciones_import_items')) {
+                DB::table('sensaciones_import_items')->where('kind','media')->where('target_id',$id)->delete();
+            }
+            DB::table('sensaciones_media')->where('id',$id)->delete();
+            return ['kind'=>$row->kind,'published'=>(bool)$row->published];
+        });
+
+        $this->auditDeletion($request,'nexora_media_deleted',$id,$deleted);
+        return response()->json(['message'=>'Contenido eliminado correctamente.','id'=>$id]);
     }
 
     public function savePoster(Request $request,int $id) {
