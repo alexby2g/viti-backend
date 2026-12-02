@@ -209,7 +209,7 @@ class MediaController extends Controller
             $disk=Storage::disk('private_uploads');
             abort_unless($disk->exists($path),409,'No se puede restaurar: el archivo original no está disponible.');
             $updates=['deleted_at'=>null,'deleted_by'=>null,'updated_at'=>now()];
-            if(!empty($row->poster_path) && !$disk->exists($row->poster_path)) {
+            if(!empty($row->poster_path) && (!$this->managedPath((string)$row->poster_path,'sensaciones/posters/') || !$disk->exists($row->poster_path))) {
                 $updates['poster_path']=null;
                 $updates['poster_mime']=null;
             }
