@@ -92,3 +92,12 @@ Schedule::command('agr:watchdog')
     ->withoutOverlapping(5);
 
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
+
+
+Artisan::command('nexora:security-digest', function (): int {
+    $sent=app(\App\Services\Sensaciones\SecurityDigestService::class)->run();
+    $this->info('Resúmenes aceptados por proveedor: '.$sent);
+    return 0;
+})->purpose('Envía resúmenes de seguridad a administradores que dieron su consentimiento.');
+
+Schedule::command('nexora:security-digest')->dailyAt('08:00')->withoutOverlapping(60);
