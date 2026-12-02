@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'app/Http/Controllers/Sensaciones/**'
+      - 'app/Services/Sensaciones/**'
       - 'routes/sensaciones.php'
       - 'config/sensaciones.php'
       - 'database/migrations/**'
