@@ -41,4 +41,9 @@ php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 
+# Ejecuta el scheduler de Laravel dentro del servicio para procesar vencimientos de Nexora.
+if [ "${APP_ENV:-production}" = "production" ] && [ "${RUN_LARAVEL_SCHEDULER:-true}" = "true" ]; then
+  php artisan schedule:work --no-interaction >/dev/null 2>&1 &
+fi
+
 exec "$@"
