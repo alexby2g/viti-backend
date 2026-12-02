@@ -53,6 +53,7 @@ jobs:
       - name: PHP syntax
         run: |
           find app/Http/Controllers/Sensaciones -name '*.php' -print0 | xargs -0 -n1 php -l
+          find app/Services/Sensaciones -name '*.php' -print0 | xargs -0 -n1 php -l
           find database/migrations -name '*nexora*' -print0 | xargs -0 -n1 php -l
           php -l routes/sensaciones.php
       - name: Isolated Nexora feature tests
