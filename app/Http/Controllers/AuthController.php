@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Usuario;
 use App\Support\Audit;
+use App\Support\SecuritySignals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -27,6 +28,7 @@ class AuthController extends Controller
             'acceso' => ['required','string','max:160'],
             'password' => ['required','string'],
             'codigo_secreto' => ['nullable','string','max:120'],
+            'browser_id' => ['nullable','uuid'],
         ], [
             'acceso.required'=>'Ingresa tu usuario, celular, correo o número de CI.',
             'password.required'=>'Ingresa tu contraseña.',
@@ -95,6 +97,7 @@ class AuthController extends Controller
         $request->session()->regenerate();
         $usuario->forceFill(['ultimo_acceso'=>now()])->save();
         Audit::log($request, 'inicio_sesion', $usuario, 'Inicio de sesión correcto.');
+        SecuritySignals::login($request, $usuario, 'web', (string) ($data['browser_id'] ?? ''));
 
         return response()->json(['usuario'=>$usuario->loadMissing('cliente')]);
     }
@@ -167,5 +170,6 @@ class AuthController extends Controller
                 'identificador_hash' => hash('sha256', Str::lower(trim($access))),
             ]
         );
+        SecuritySignals::failedLogin($request);
     }
 }
