@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Http\\Controllers\\Sensaciones;
+namespace App\Http\Controllers\Sensaciones;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class StudioActivityController extends Controller
 {
