@@ -69,7 +69,7 @@ class MediaTrashService
                 throw new RuntimeException('La ubicación del archivo no pertenece al almacenamiento audiovisual administrado.');
             }
 
-            $paths = [$mediaPath];
+            $paths = [];
             if (!empty($row->poster_path)) {
                 $posterPath = (string) $row->poster_path;
                 if (!$this->managedPath($posterPath, 'sensaciones/posters/')) {
@@ -77,6 +77,8 @@ class MediaTrashService
                 }
                 $paths[] = $posterPath;
             }
+            // Delete the poster first; keep the original available if R2 rejects a later delete.
+            $paths[] = $mediaPath;
 
             $disk = Storage::disk('private_uploads');
             foreach ($paths as $path) {
