@@ -131,7 +131,11 @@ class StudioSecurityController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
-        $query = $this->nativeTokens()->select([
+        $query = $this->nativeTokens()
+            ->where(function ($query): void {
+                $query->whereNull('t.expires_at')->orWhere('t.expires_at', '>', now());
+            })
+            ->select([
             't.id',
             't.name',
             't.abilities',
