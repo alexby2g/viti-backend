@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Sensaciones;
 
 use App\Http\Controllers\Controller;
-use App\Models\PersonalAccessToken;
+use Laravel\Sanctum\PersonalAccessToken;
 use App\Models\Usuario;
 use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
