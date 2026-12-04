@@ -34,6 +34,7 @@ class SensacionesPremiumTest extends TestCase
             '2026_11_27_230003_create_sensaciones_import_items.php',
             '2026_11_28_000000_add_sensaciones_video_posters.php',
             '2026_12_02_000001_add_nexora_media_trash_columns.php',
+            '2026_12_04_000001_add_nexora_playback_renditions.php',
         ] as $file) (require database_path('migrations/'.$file))->up();
         config(['sensaciones.enabled'=>true]);
     }
@@ -123,6 +124,29 @@ class SensacionesPremiumTest extends TestCase
             $this->assertContains('auth:sanctum',$route->gatherMiddleware());
             $this->assertContains('superadmin',$route->gatherMiddleware());
         }
+    }
+
+    public function test_playback_quality_is_real_gated_and_private(): void {
+        \Illuminate\Support\Facades\Storage::fake('private_uploads');
+        config(['sensaciones.playback_renditions_enabled'=>true]);
+        $id=DB::table('sensaciones_media')->insertGetId(['usuario_id'=>1,'title'=>'Video QA','kind'=>'video','path'=>'sensaciones/media/original.mp4','mime'=>'video/mp4','published'=>true,'created_at'=>now(),'updated_at'=>now()]);
+        $key='sensaciones/renditions/'.$id.'/11111111-1111-4111-8111-111111111111-360.mp4';
+        \Illuminate\Support\Facades\Storage::disk('private_uploads')->put($key,'fixture');
+        DB::table('sensaciones_media')->where('id',$id)->update(['playback_renditions'=>json_encode([360=>$key])]);
+        $item=app(\App\Http\Controllers\Sensaciones\MediaController::class)->index()->getData(true)['data'][0];
+        $this->assertSame([360],$item['playback_qualities']);
+        $this->assertArrayNotHasKey('playback_renditions',$item);
+        $url='/api/v1/sensaciones/media/'.$id.'/file';
+        $this->get($url.'?quality=360')->assertOk()->assertHeader('Content-Type','video/mp4');
+        $this->get($url.'?quality=480')->assertNotFound();
+        $this->get($url.'?quality[]=360')->assertNotFound();
+        config(['sensaciones.playback_renditions_enabled'=>false]);
+        $this->get($url.'?quality=360')->assertNotFound();
+        config(['sensaciones.playback_renditions_enabled'=>true]);
+        DB::table('sensaciones_media')->where('id',$id)->update(['published'=>false]);
+        $this->get($url.'?quality=360')->assertNotFound();
+        DB::table('sensaciones_media')->where('id',$id)->update(['published'=>true,'deleted_at'=>now()]);
+        $this->get($url.'?quality=360')->assertNotFound();
     }
 
     public function test_sitemap_contains_only_public_routes(): void {
