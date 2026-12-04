@@ -149,6 +149,40 @@ class SensacionesPremiumTest extends TestCase
         $this->get($url.'?quality=360')->assertNotFound();
     }
 
+    public function test_real_playback_generation_preserves_original_and_audio(): void {
+        if(getenv('NEXORA_FFMPEG_QA')!=='1') $this->markTestSkipped('Executed by the dedicated FFmpeg playback workflow.');
+        $this->assertSame('sqlite',config('database.default'));
+        \Illuminate\Support\Facades\Storage::fake('private_uploads');
+        config(['sensaciones.playback_renditions_enabled'=>true]);
+        $disk=\Illuminate\Support\Facades\Storage::disk('private_uploads');
+        $source='sensaciones/media/qa-original.mp4';
+        $disk->makeDirectory('sensaciones/media');
+        $p=new \Symfony\Component\Process\Process(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i','color=c=red:s=2560x1440:r=12','-f','lavfi','-i','sine=frequency=440:sample_rate=44100','-t','1','-c:v','libx264','-preset','ultrafast','-threads','1','-pix_fmt','yuv420p','-c:a','aac','-y',$disk->path($source)]);
+        $p->setTimeout(60);$p->mustRun();
+        $hash=hash_file('sha256',$disk->path($source));
+        $id=DB::table('sensaciones_media')->insertGetId(['usuario_id'=>1,'title'=>'QA renditions','kind'=>'video','path'=>$source,'mime'=>'video/mp4','published'=>true,'created_at'=>now(),'updated_at'=>now()]);
+        $generator=app(\App\Services\Sensaciones\GeneratePlaybackRenditions::class);
+        $this->assertSame([360,480,720,1080],$generator->generate($id));
+        $row=DB::table('sensaciones_media')->find($id);
+        $this->assertSame($source,$row->path);
+        $this->assertSame($hash,hash_file('sha256',$disk->path($source)));
+        $paths=\App\Services\Sensaciones\PlaybackRenditions::paths($row);
+        foreach($paths as $height=>$key){
+            $this->assertTrue($disk->exists($key));
+            $probe=new \Symfony\Component\Process\Process(['ffprobe','-v','error','-show_streams','-of','json',$disk->path($key)]);
+            $probe->mustRun();
+            $streams=json_decode($probe->getOutput(),true)['streams'];
+            $this->assertSame($height,$streams[0]['height']);
+            $this->assertSame('h264',$streams[0]['codec_name']);
+            $this->assertSame('aac',$streams[1]['codec_name']);
+            $decode=new \Symfony\Component\Process\Process(['ffmpeg','-v','error','-threads','1','-i',$disk->path($key),'-f','null','-']);
+            $decode->mustRun();
+            $this->get('/api/v1/sensaciones/media/'.$id.'/file?quality='.$height)->assertOk();
+        }
+        $this->expectException(\RuntimeException::class);
+        $generator->generate($id);
+    }
+
     public function test_sitemap_contains_only_public_routes(): void {
         config(['sensaciones.site_url'=>'https://example.com']);
         $xml=app(SitemapController::class)->index()->getContent();
