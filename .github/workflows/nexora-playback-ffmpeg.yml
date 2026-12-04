@@ -1,0 +1,47 @@
+name: Nexora playback FFmpeg QA
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/Services/Sensaciones/**'
+      - 'app/Http/Controllers/Sensaciones/**'
+      - 'database/migrations/**'
+      - 'tests/Feature/SensacionesPremiumTest.php'
+      - '.github/workflows/nexora-playback-ffmpeg.yml'
+  push:
+    branches: [main, feat/nexora-playback-quality]
+permissions:
+  contents: read
+jobs:
+  ffmpeg-isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      NEXORA_FFMPEG_QA: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, fileinfo, pdo_sqlite
+          coverage: none
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
+          ffprobe -version
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Generate temporary testing key
+        run: |
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Test synthetic video and real renditions, isolated SQLite
+        run: vendor/bin/phpunit --filter test_real_playback_generation_preserves_original_and_audio tests/Feature/SensacionesPremiumTest.php
