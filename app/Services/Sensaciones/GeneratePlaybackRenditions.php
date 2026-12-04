@@ -22,9 +22,9 @@ final class GeneratePlaybackRenditions
         return $p->getOutput();
     }
 
-    private function probe(string $file): array
+    private function probe(string $file,string $format='mov'): array
     {
-        $raw=$this->run(['ffprobe','-v','error','-protocol_whitelist','file,pipe','-select_streams','v:0','-show_streams','-show_format','-of','json',$file],30);
+        $raw=$this->run(['ffprobe','-v','error','-protocol_whitelist','file,pipe','-f',$format,'-select_streams','v:0','-show_streams','-show_format','-of','json',$file],30);
         $data=json_decode($raw,true,512,JSON_THROW_ON_ERROR);
         $stream=$data['streams'][0]??[];
         $w=(int)($stream['width']??0);$h=(int)($stream['height']??0);
@@ -60,13 +60,14 @@ final class GeneratePlaybackRenditions
             try{$bytes=stream_copy_to_stream($input,$output,self::MAX_BYTES+1);}
             finally{fclose($input);fclose($output);}
             if(!$bytes||$bytes>self::MAX_BYTES)throw new RuntimeException('Original exceeds processing limit.');
-            $info=$this->probe($original);
+            $format=match($row->mime){'video/mp4'=>'mov','video/webm'=>'matroska',default=>throw new RuntimeException('Unsupported video format.')};
+            $info=$this->probe($original,$format);
             $rates=[360=>'750k',480=>'1200k',720=>'2500k',1080=>'4000k'];
             foreach(PlaybackRenditions::HEIGHTS as $h){
                 // Keep the original when it is smaller; never upscale.
                 if($h>=$info['height']||$info['width']*$h/$info['height']>3840)continue;
                 $out=$dir.'/'.$h.'.mp4';
-                $this->run(['ffmpeg','-nostdin','-hide_banner','-loglevel','error','-protocol_whitelist','file,pipe','-threads','1','-i',$original,
+                $this->run(['ffmpeg','-nostdin','-hide_banner','-loglevel','error','-protocol_whitelist','file,pipe','-f',$format,'-threads','1','-i',$original,
                     '-map','0:v:0','-map','0:a:0?','-map_metadata','-1','-map_chapters','-1',
                     '-vf','scale=-2:'.$h.',setsar=1','-c:v','libx264','-preset','veryfast','-threads','1','-pix_fmt','yuv420p','-b:v',$rates[$h],
                     '-c:a','aac','-b:a','128k','-movflags','+faststart','-fs',(string)self::MAX_BYTES,'-n',$out],3600);
@@ -77,7 +78,7 @@ final class GeneratePlaybackRenditions
                 $created[]=$key;
                 $stream=fopen($out,'rb');
                 if(!$stream)throw new RuntimeException('Unable to read rendition.');
-                try{if(!$disk->put($key,$stream,['visibility'=>'private','ContentType'=>'video/mp4']))throw new RuntimeException('Rendition upload failed.');}
+                try{if(!$disk->put($key,$stream,['ContentType'=>'video/mp4']))throw new RuntimeException('Rendition upload failed.');}
                 finally{fclose($stream);}
                 $manifest[$h]=$key;unlink($out);
             }
