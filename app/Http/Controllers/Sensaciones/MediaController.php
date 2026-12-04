@@ -25,6 +25,7 @@ class MediaController extends Controller
             'description' => $row->description, 'kind' => $row->kind,
             'published' => (bool) $row->published,
             'url' => '/api/v1/sensaciones/media/'.$row->id.'/file',
+            'playback_qualities' => \App\Services\Sensaciones\PlaybackRenditions::qualities($row),
             'poster_url' => !empty($row->poster_path) ? '/api/v1/sensaciones/media/'.$row->id.'/poster' : null,
         ];
     }
@@ -330,8 +331,16 @@ class MediaController extends Controller
         $this->enabled();
         $row = DB::table('sensaciones_media')->whereNull('deleted_at')->find($id);
         abort_unless($row && ($row->published || $request->user('sanctum')?->isSuperAdmin()),404);
-        $marked=app(\App\Services\Sensaciones\PhotoWatermark::class)->response($row);
-        if($marked) return $marked;
+        if($request->query('quality')!==null){
+            $quality=$request->query('quality');
+            abort_unless(is_string($quality) && in_array($quality,['360','480','720','1080'],true) && config('sensaciones.playback_renditions_enabled'),404);
+            try{$renditions=\App\Services\Sensaciones\PlaybackRenditions::paths($row);}catch(\RuntimeException $e){abort(404);}
+            abort_unless(isset($renditions[(int)$quality]),404);
+            $row->path=$renditions[(int)$quality];$row->mime='video/mp4';
+        }else{
+            $marked=app(\App\Services\Sensaciones\PhotoWatermark::class)->response($row);
+            if($marked) return $marked;
+        }
         $disk = Storage::disk('private_uploads');
         if (config('filesystems.disks.private_uploads.driver') === 's3') {
             return redirect()->away($disk->temporaryUrl($row->path, now()->addMinutes(5), [

@@ -69,7 +69,7 @@ class MediaTrashService
                 throw new RuntimeException('La ubicación del archivo no pertenece al almacenamiento audiovisual administrado.');
             }
 
-            $paths = [];
+            $paths = array_values(PlaybackRenditions::paths($row));
             if (!empty($row->poster_path)) {
                 $posterPath = (string) $row->poster_path;
                 if (!$this->managedPath($posterPath, 'sensaciones/posters/')) {

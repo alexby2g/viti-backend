@@ -101,3 +101,14 @@ Artisan::command('nexora:security-digest', function (): int {
 })->purpose('Envía resúmenes de seguridad a administradores que dieron su consentimiento.');
 
 Schedule::command('nexora:security-digest')->dailyAt('08:00')->withoutOverlapping(60);
+
+Artisan::command('nexora:prepare-playback {id : Identificador de un video Nexora} {--apply : Autoriza generar archivos derivados}', function (): int {
+    if(!$this->option('apply')){$this->warn('Sin cambios. Usa --apply en un entorno de procesamiento autorizado con FFmpeg y ffprobe.');return 0;}
+    $id=filter_var($this->argument('id'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+    if(!$id){$this->error('Identificador inválido.');return 1;}
+    try{
+        $heights=app(\App\Services\Sensaciones\GeneratePlaybackRenditions::class)->generate($id);
+        $this->info($heights?'Calidades verificadas: '.implode(', ',$heights):'El original no requiere versiones de menor resolución.');
+        return 0;
+    }catch(Throwable $e){$this->error('No se completó el procesamiento de las calidades. El original no fue modificado.');return 1;}
+})->purpose('Genera versiones de reproducción de un video; ejecutar fuera del servidor web.');
