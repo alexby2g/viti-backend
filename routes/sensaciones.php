@@ -79,6 +79,10 @@ Route::prefix('sensaciones')->group(function () {
         Route::get('studio/control-center',[\App\Http\Controllers\Sensaciones\ControlCenterController::class,'show']);
         Route::get('studio/overview',[\App\Http\Controllers\Sensaciones\StudioOverviewController::class,'show']);
         Route::patch('studio/media/{id}/metadata',[MediaController::class,'edit'])->whereNumber('id');
+        Route::get('studio/integrations/google',[\App\Http\Controllers\Sensaciones\GoogleIntegrationController::class,'status']);
+        Route::put('studio/integrations/google',[\App\Http\Controllers\Sensaciones\GoogleIntegrationController::class,'save'])->middleware('throttle:5,1,nexora-google-save');
+        Route::post('studio/integrations/google/session',[\App\Http\Controllers\Sensaciones\GoogleIntegrationController::class,'session'])->middleware('throttle:10,1,nexora-google-session');
+        Route::delete('studio/integrations/google',[\App\Http\Controllers\Sensaciones\GoogleIntegrationController::class,'remove'])->middleware('throttle:5,1,nexora-google-remove');
         Route::get('studio/settings',[SettingsController::class,'studio']);
         Route::put('studio/settings',[SettingsController::class,'save']);
         Route::get('studio/collections',[CollectionController::class,'studio']);

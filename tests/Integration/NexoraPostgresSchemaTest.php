@@ -25,7 +25,7 @@ class NexoraPostgresSchemaTest extends TestCase
 
         $files=glob(database_path('migrations/*create_nexora_*.php'));
         sort($files);
-        $this->assertCount(9,$files);
+        $this->assertCount(10,$files);
         $tables=['nexora_community_proposals','nexora_community_assets','nexora_creator_profiles',
             'nexora_creator_works','nexora_creator_access','nexora_creator_submissions',
             'nexora_creator_uploads','nexora_creator_cloud_tickets','nexora_customers','nexora_customer_threads','nexora_customer_messages','nexora_customer_attachments','nexora_customer_deliveries','nexora_delivery_quota_lock'];

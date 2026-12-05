@@ -34,6 +34,7 @@ class SensacionesPremiumTest extends TestCase
             '2026_11_27_230003_create_sensaciones_import_items.php',
             '2026_11_28_000000_add_sensaciones_video_posters.php',
             '2026_12_02_000001_add_nexora_media_trash_columns.php',
+            '2026_12_04_000002_create_nexora_google_integrations.php',
         ] as $file) (require database_path('migrations/'.$file))->up();
         config(['sensaciones.enabled'=>true]);
     }
@@ -41,6 +42,35 @@ class SensacionesPremiumTest extends TestCase
     protected function tearDown(): void {
         if(DB::transactionLevel()>0) DB::rollBack();
         parent::tearDown();
+    }
+
+    public function test_google_integration_is_encrypted_and_scoped_to_active_superadmin(): void {
+        $url='/api/v1/sensaciones/studio/integrations/google';
+        $key='fixtureGoogleBrowserKey1234567890';
+        $this->getJson($url)->assertUnauthorized();
+        $user=(new \App\Models\Usuario())->forceFill(['id'=>987,'rol'=>'superadmin','estado'=>'activo']);
+        $this->actingAs($user,'sanctum');
+        $this->getJson($url)->assertOk()->assertJsonPath('configured',false);
+        $this->putJson($url,['api_key'=>'short'])->assertUnprocessable();
+        $saved=$this->putJson($url,['api_key'=>$key])->assertOk()->assertJsonPath('configured',true);
+        $this->assertStringNotContainsString($key,$saved->getContent());
+        $row=DB::table('nexora_google_integrations')->where('usuario_id',987)->first();
+        $this->assertNotSame($key,$row->encrypted_browser_key);
+        $this->assertSame($key,\Illuminate\Support\Facades\Crypt::decryptString($row->encrypted_browser_key));
+        $public=$this->getJson('/api/v1/sensaciones/settings')->assertOk();
+        $this->assertStringNotContainsString($key,$public->getContent());
+        $session=$this->postJson($url.'/session')->assertOk()->assertJsonPath('api_key',$key);
+        $this->assertStringContainsString('no-store',$session->headers->get('Cache-Control'));
+        $other=(new \App\Models\Usuario())->forceFill(['id'=>988,'rol'=>'superadmin','estado'=>'activo']);
+        $this->actingAs($other,'sanctum');
+        $this->postJson($url.'/session')->assertOk()->assertJsonPath('configured',false)->assertJsonMissingPath('api_key');
+        $other->rol='administrador';
+        $this->postJson($url.'/session')->assertForbidden();
+        $other->rol='superadmin';$other->estado='inactivo';
+        $this->getJson($url)->assertForbidden();
+        $this->actingAs($user,'sanctum');
+        $this->deleteJson($url)->assertOk()->assertJsonPath('configured',false);
+        $this->assertNull(DB::table('nexora_google_integrations')->where('usuario_id',987)->first());
     }
 
     public function test_public_catalog_excludes_drafts(): void {
